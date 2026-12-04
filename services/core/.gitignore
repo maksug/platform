@@ -6,7 +6,6 @@
 
 # ---- Зависимости ----
 /vendor
-/node_modules
 
 # ---- Секреты и окружение ----
 .env
@@ -15,9 +14,7 @@
 !.env.example
 !.env.testing.example
 
-# ---- Артефакты сборки фронтенда ----
-/public/build
-/public/hot
+# ---- Публичные артефакты Laravel ----
 /public/storage
 
 # ---- Laravel runtime ----

@@ -96,20 +96,20 @@ git rm -r --cached services/core
 - **`infra/docker-compose.yml`** — nginx, pg, redis, kafka, mailpit, adminer. Сервисы подключаются фрагментами через `include: ../services/core/compose.yml`.
 - **Kafka** — режим KRaft (`cp-kafka:8.1.0`), один узел broker+controller, Zookeeper не нужен и не разворачивается.
 - **Связь**: `nginx` → `core` (php-fpm:9000) → БД/Redis; порядок старта через healthcheck-цепочки.
-- **Порты и тома платформы**: `pgdata` (`foundation-pgdata`), `redisdata` (`foundation-redisdata`), `kafkadata` (`foundation-kafkadata`); производные тома сервиса (`foundation-core-vendor`, `foundation-core-node-modules`, `foundation-core-composer-cache`) можно удалять без боли.
+- **Порты и тома платформы**: `pgdata` (`foundation-pgdata`), `redisdata` (`foundation-redisdata`), `kafkadata` (`foundation-kafkadata`); производные тома сервиса (`foundation-core-vendor`, `foundation-core-composer-cache`) можно удалять без боли.
 - **Логи**: rotation 10 МБ × 3 файла на сервис.
 - **Рестарт**: приложение — `restart: "no"` (падение видно сразу), инфраструктура (pg/redis/nginx) — `unless-stopped`.
 - **Конфигурация — два файла, не один**: `infra/.env` (compose) и `services/core/.env` (Laravel). Проверка совпадения `DB_*`: `.\dev.ps1 env-check`.
 - **Обёртки**: `dev.ps1` в корне — `up`, `workers`, `down`, `ps`, `logs`, `sh`, `artisan`, `composer`, `test`, `lint`, `pint`, `stan`, `qa`, `env-check`, `migrate`, `fresh`, `seed`, `key`, `rebuild`, `clean`.
 
-## 🖥 Фронтенд (зарезервировано)
-- `frontend/` — пустая папка под SPA, пока только `README.md` и `agents.md`.
-- Стек не выбран; бэкенд отдаёт чистый REST API, фронт на него не влияет.
-- Когда появится код: свои `package.json`/`node_modules`/`.env`, Docker-фрагмент `frontend/compose.yml` + строка в `include:` у `infra/docker-compose.yml`.
+## 🖥 Фронтенд (admin, portfolio)
+- `frontend/admin/` — Vue 3.5 + Vuetify 4.3 + Vite 8, порт `5174`. MSW-моки по контракту.
+- `frontend/portfolio/` — Vue 3.5 + Vite 8 (TS), порт `5173`.
+- Каждый фронтенд самодостаточен: `package.json`, `node_modules`, `.env`, Docker-фрагмент `compose.yml`.
+- Бэкенд отдаёт чистый REST API, фронт на него не влияет.
 - Типы API — из `contracts/openapi.yaml`, не руками.
-- Порт `5173` (`VITE_PORT`) зарезервирован в `infra/.env`.
-- Папка самодостаточна: `git subtree split --prefix=frontend` → отдельный репозиторий.
-- **Доступ**: фронтенд-команда не получает `services/core/` и `infra/`. Пока это монорепо — изоляция через правила ревью; после выноса `frontend/` в свой репозиторий — физическая.
+- Папки самодостаточны: `git subtree split --prefix=frontend/admin` → отдельный репозиторий.
+- **Доступ**: фронтенд-команда не получает `services/core/` и `infra/`. Пока это монорепо — изоляция через правила ревью; после выноса в свой репозиторий — физическая.
 
 ## 🔌 Порты (кто где слушает)
 | Сервис | Хост | Доступ |
@@ -126,7 +126,7 @@ git rm -r --cached services/core
 
 ## 💾 Хранение и сброс данных
 - `foundation-pgdata` (PG), `foundation-redisdata` (Redis), `foundation-kafkadata` (Kafka) — **named volumes** Docker.
-- `foundation-core-vendor`, `foundation-core-node-modules`, `foundation-core-composer-cache` — производные артефакты.
+- `foundation-core-vendor`, `foundation-core-composer-cache` — производные артефакты.
 - Переживают `restart`, `rm`, `up`, `build`, `down` (без `-v`).
 - **Полный сброс**: только `.\dev.ps1 clean` (выполняет `down -v`) или ручное `docker volume rm`.
 - ⚠️ **Ловушка**: изменение `POSTGRES_DB`/`POSTGRES_USER` в `infra/.env` после первой инициализации **не переключит** БД автоматически. Том уже содержит старый кластер. Требуется `clean` или ручное `DROP DATABASE` / `CREATE DATABASE`.

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
 class UserFactory extends Factory
 {
     /**
-     * The current password being used by the factory.
+     * The current password being used by factory.
      */
     protected static ?string $password;
 
@@ -41,5 +42,31 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    /**
+     * Роль обязательна: пользователь создаётся ровно с одной ролью.
+     * По умолчанию — `Role::DEFAULT_ROLE`, роль берётся из таблицы `roles`,
+     * поэтому набор расширяется данными, а не кодом.
+     */
+    public function configure(): static
+    {
+        return $this->afterCreating(fn (User $user) => $this->applyRole($user, Role::DEFAULT_ROLE));
+    }
+
+    /**
+     * Пользователь с указанной ролью (заменяет роль по умолчанию).
+     */
+    public function role(string $name): static
+    {
+        return $this->afterCreating(fn (User $user) => $this->applyRole($user, $name));
+    }
+
+    /**
+     * Одна роль на пользователя — синхронизация заменяет текущую.
+     */
+    private function applyRole(User $user, string $name): void
+    {
+        $user->syncRoles([Role::findOrCreate($name, Role::GUARD)]);
     }
 }

@@ -5,6 +5,36 @@
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-02
+
+### Изменено
+- **Ломающее**: у пользователя ровно одна роль. Поле `User.roles` (массив) заменено на `User.role` (строка), поле обязательно.
+- **Ломающее**: `PUT /api/v1/users/{user}/roles` заменён на `PUT /api/v1/users/{user}/role`; тело — `{role: string}`, новая роль заменяет текущую.
+- **Ломающее**: `POST /api/v1/users` требует `role`; без роли — `422`.
+- `DELETE /api/v1/roles/{role}` отдаёт `409`, если роль назначена пользователям (иначе пользователь остался бы без роли).
+
+### Добавлено
+- Схема `AssignRoleRequest` вместо `AssignRolesRequest`.
+
+### Удалено
+- Схема `AssignRolesRequest`, поле `User.roles`.
+
+## [0.4.0]
+
+### Добавлено
+- `GET /api/v1/users` — список пользователей с пагинацией и поиском по `search` (имя/email), `200`.
+- `POST /api/v1/users` — создание пользователя, `201`.
+- `GET /api/v1/users/{user}` — один пользователь, `200` / `404`.
+- `PUT /api/v1/users/{user}` — обновление пользователя (пароль опционален), `200` / `404` / `422`.
+- `DELETE /api/v1/users/{user}` — мягкое удаление (soft delete), `204` / `404`.
+- `GET|POST /api/v1/roles`, `GET|PUT|DELETE /api/v1/roles/{role}` — CRUD ролей RBAC.
+- `PUT /api/v1/users/{user}/roles` — назначение набора ролей (до 0.5.0).
+- Схемы `UserCreateRequest`, `UserUpdateRequest`, `UserListResponse`, `RoleRequest`, `AssignRolesRequest`; параметры `UserId`, `RoleId`.
+- Теги `users`, `roles` в контракте.
+
+### Изменено
+- Soft delete для пользователей: `users.deleted_at`, трейт `SoftDeletes` в модели. Удалённые пользователи не попадают в API и дают `404`.
+
 ### Инструментарий
 - Экспорт OpenAPI из Laravel (Scramble) в `contracts/generated/openapi.json`.
 - CI-проверка расхождений: снимок против кода и покрытие эндпоинтов контрактом.

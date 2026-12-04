@@ -12,7 +12,10 @@ SPA-клиент к API `services/core`. Папка самодостаточна
 - Прямых запросов в БД/Redis нет: только HTTP к API.
 
 ## 📦 Стек
-Пока не выбран. Кандидаты: React, Vue 3 или Svelte + TypeScript + Vite.
+
+- **Admin**: Vue 3 + TypeScript + Vuetify 4 + Vite. Запускается в Docker-контейнере, профиль `frontend`.
+- **Portfolio**: Vue 3 + TypeScript + Vite (без UI-кита).
+
 После выбора стека раздел дополняется командами сборки, линта и тестов.
 
 ## ⚙️ Окружение

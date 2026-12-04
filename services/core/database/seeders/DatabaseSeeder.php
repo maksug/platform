@@ -15,9 +15,11 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $this->call(RoleSeeder::class);
 
-        User::factory()->create([
+        // У пользователя ровно одна роль; тестовому — admin, чтобы с него
+        // можно было управлять ролями через API.
+        User::factory()->role('admin')->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
         ]);

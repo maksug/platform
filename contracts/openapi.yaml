@@ -10,7 +10,7 @@ info:
     - схема меняется сначала здесь, затем в коде;
     - ломающие изменения — только в новой major-версии;
     - каждое изменение фиксируется в CHANGELOG.md.
-  version: 0.2.0
+  version: 0.5.0
   contact:
     name: Foundation backend team
   license:
@@ -28,6 +28,10 @@ tags:
     description: Служебные эндпоинты, не для клиентов
   - name: auth
     description: Аутентификация и текущий пользователь
+  - name: users
+    description: Управление пользователями (требует Bearer-токен)
+  - name: roles
+    description: Управление ролями RBAC (требует роль admin)
 
 security:
   - sanctum: []
@@ -130,6 +134,436 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      tags:
+        - users
+      summary: Список пользователей
+      description: |
+        Возвращает список пользователей с пагинацией. Исключает soft-deleted.
+        Фильтрация по `search` (поиск по имени или email, регистронезависимый).
+      security:
+        - sanctum: []
+      parameters:
+        - name: search
+          in: query
+          description: Поиск по имени или email
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+        - name: per_page
+          in: query
+          description: Количество записей на странице (1–100)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Список пользователей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      operationId: createUser
+      tags:
+        - users
+      summary: Создать пользователя
+      description: |
+        Создаёт нового пользователя. Пароль хешируется на бэкенде.
+        `role` обязательна: пользователь создаётся сразу ровно с одной ролью.
+      security:
+        - sanctum: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /api/v1/users/{user}:
+    get:
+      operationId: getUser
+      tags:
+        - users
+      summary: Получить пользователя
+      description: Возвращает одного пользователя. Soft-deleted дают 404.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Пользователь найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Пользователь не найден или удалён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    put:
+      operationId: updateUser
+      tags:
+        - users
+      summary: Обновить пользователя
+      description: |
+        Обновляет данные пользователя. `password` необязателен: если передан,
+        новый пароль хешируется; если нет — пароль не меняется.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateRequest'
+      responses:
+        '200':
+          description: Пользователь обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Пользователь не найден или удалён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+    delete:
+      operationId: deleteUser
+      tags:
+        - users
+      summary: Удалить пользователя (soft delete)
+      description: |
+        Мягко удаляет пользователя (устанавливает `deleted_at`).
+        Удалённые пользователи исключаются из всех списков и дают 404.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: Пользователь удалён
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Пользователь не найден или уже удалён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/users/{user}/role:
+    put:
+      operationId: assignUserRole
+      tags:
+        - users
+        - roles
+      summary: Назначить роль пользователю
+      description: |
+        Заменяет роль пользователя на переданную: у пользователя ровно одна
+        роль, поэтому новая роль вытесняет текущую. Снять роль, не назначив
+        новую, нельзя.
+        Требуется роль `admin`.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRoleRequest'
+      responses:
+        '200':
+          description: Роль назначена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (роль admin не назначена)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Роль не передана или не найдена в БД
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /api/v1/roles:
+    get:
+      operationId: listRoles
+      tags:
+        - roles
+      summary: Список ролей
+      description: Возвращает все роли с пагинацией.
+      security:
+        - sanctum: []
+      parameters:
+        - name: search
+          in: query
+          description: Поиск по названию роли
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+        - name: per_page
+          in: query
+          description: Количество записей на странице (1–100)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Список ролей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleListResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      operationId: createRole
+      tags:
+        - roles
+      summary: Создать роль
+      description: |
+        Создаёт новую роль с guard `web`. Название уникально среди
+        неудалённых ролей.
+      security:
+        - sanctum: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequest'
+      responses:
+        '201':
+          description: Роль создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /api/v1/roles/{role}:
+    get:
+      operationId: getRole
+      tags:
+        - roles
+      summary: Получить роль
+      description: Возвращает одну роль по ID.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      responses:
+        '200':
+          description: Роль найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Роль не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    put:
+      operationId: updateRole
+      tags:
+        - roles
+      summary: Обновить роль
+      description: Меняет название роли.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequest'
+      responses:
+        '200':
+          description: Роль обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Роль не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+    delete:
+      operationId: deleteRole
+      tags:
+        - roles
+      summary: Удалить роль (soft delete)
+      description: |
+        Мягко удаляет роль. Роль, назначенную хотя бы одному пользователю,
+        удалить нельзя (`409`): роль у пользователя обязательна.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      responses:
+        '204':
+          description: Роль удалена
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Роль не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Роль назначена пользователям и не может быть удалена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
 components:
   securitySchemes:
     sanctum:
@@ -140,6 +574,25 @@ components:
         Персональный токен Sanctum. Передаётся заголовком
         `Authorization: Bearer <token>`. Cookie-сессии не используются.
 
+  parameters:
+    UserId:
+      name: user
+      in: path
+      required: true
+      description: ID пользователя
+      schema:
+        type: integer
+        format: int64
+
+    RoleId:
+      name: role
+      in: path
+      required: true
+      description: ID роли
+      schema:
+        type: integer
+        format: int64
+
   schemas:
     User:
       type: object
@@ -147,6 +600,7 @@ components:
         - id
         - name
         - email
+        - role
       properties:
         id:
           type: integer
@@ -167,6 +621,11 @@ components:
             - string
             - 'null'
           format: date-time
+        role:
+          type: string
+          description: Единственная роль пользователя (имя из таблицы `roles`)
+          examples:
+            - admin
         created_at:
           type: string
           format: date-time
@@ -182,6 +641,101 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/User'
+      additionalProperties: false
+
+    UserListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        links:
+          type: object
+          properties:
+            first:
+              type: string
+              format: uri
+            last:
+              type: string
+              format: uri
+            prev:
+              type:
+                - string
+                - 'null'
+              format: uri
+            next:
+              type:
+                - string
+                - 'null'
+              format: uri
+        meta:
+          type: object
+          required:
+            - current_page
+            - last_page
+            - per_page
+            - total
+          properties:
+            current_page:
+              type: integer
+            from:
+              type:
+                - integer
+                - 'null'
+            last_page:
+              type: integer
+            per_page:
+              type: integer
+            to:
+              type:
+                - integer
+                - 'null'
+            total:
+              type: integer
+      additionalProperties: false
+
+    UserCreateRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+        - role
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          minLength: 8
+        role:
+          type: string
+          description: Обязательная роль пользователя — одна на пользователя
+      additionalProperties: false
+
+    UserUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          minLength: 8
       additionalProperties: false
 
     TokenRequest:
@@ -249,4 +803,118 @@ components:
             type: array
             items:
               type: string
+      additionalProperties: false
+
+    Role:
+      type: object
+      required:
+        - id
+        - name
+        - guard_name
+      properties:
+        id:
+          type: integer
+          format: int64
+          examples:
+            - 1
+        name:
+          type: string
+          examples:
+            - admin
+        guard_name:
+          type: string
+          examples:
+            - web
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    RoleEnvelope:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Role'
+      additionalProperties: false
+
+    RoleListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        links:
+          type: object
+          properties:
+            first:
+              type: string
+              format: uri
+            last:
+              type: string
+              format: uri
+            prev:
+              type:
+                - string
+                - 'null'
+              format: uri
+            next:
+              type:
+                - string
+                - 'null'
+              format: uri
+        meta:
+          type: object
+          required:
+            - current_page
+            - last_page
+            - per_page
+            - total
+          properties:
+            current_page:
+              type: integer
+            from:
+              type:
+                - integer
+                - 'null'
+            last_page:
+              type: integer
+            per_page:
+              type: integer
+            to:
+              type:
+                - integer
+                - 'null'
+            total:
+              type: integer
+      additionalProperties: false
+
+    RoleRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          maxLength: 255
+      additionalProperties: false
+
+    AssignRoleRequest:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          description: Роль, которая заменит текущую (у пользователя ровно одна роль)
+          examples:
+            - admin
       additionalProperties: false

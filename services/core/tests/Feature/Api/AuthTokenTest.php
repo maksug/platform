@@ -25,7 +25,9 @@ it('issues a token for valid credentials', function () {
     $response->assertCreated()
         ->assertJsonPath('token_type', 'Bearer')
         ->assertJsonPath('user.id', $user->id)
-        ->assertJsonStructure(['token', 'token_type', 'user' => ['id', 'name', 'email']]);
+        ->assertJsonStructure(['token', 'token_type', 'user' => ['id', 'name', 'email']])
+        // Ответ плоский: пользователь вложен в user напрямую, без обёртки data.
+        ->assertJsonMissingPath('user.data');
 
     expect($response->json('token'))->toBeString()->not->toBeEmpty();
 });

@@ -27,6 +27,13 @@
 | Vue 3 + TypeScript + Vite | проще вход, хорош для админок |
 | SvelteKit | минимум кода, быстрый рантайм |
 
+## Текущее состояние
+
+| Приложение | Путь | Стек | Статус |
+|---|---|---|---|
+| Portfolio | `frontend/portfolio/` | Vue 3 + TypeScript + Vite | в разработке |
+| Admin | `frontend/admin/` | Vue 3 + TypeScript + Vuetify 4 + Vite | в разработке |
+
 ## Договорённости
 
 1. **Контракт, а не догадки.** Типы API берутся из `contracts/openapi.yaml`

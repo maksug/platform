@@ -1,4 +1,4 @@
-<#
+﻿<#
     dev.ps1 — обёртки над docker compose для локальной разработки.
     Запускается из корня репозитория, compose-файл лежит в infra/.
 
@@ -26,8 +26,19 @@ $Compose  = Join-Path $Root "infra\docker-compose.yml"
 $InfraEnv = Join-Path $Root "infra\.env"
 $CoreEnv  = Join-Path $Root "services\core\.env"
 
-# Фронтенды (compose-профиль frontend). Новый фронтенд = имя сервиса сюда.
-$FeServices = @("portfolio")
+# Фронтенды (compose-профиль frontend): каждый каталог frontend/<name>
+# с собственным compose.yml. Список собирается автоматически: новый
+# фронтенд не требует правки скрипта.
+$FrontendDir = Join-Path $Root "frontend"
+$FeServices = @(
+    Get-ChildItem -Path $FrontendDir -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path (Join-Path $_.FullName "compose.yml") } |
+        Sort-Object Name |
+        Select-Object -ExpandProperty Name
+)
+
+# Дефолт для `.\dev.ps1 npm ...`: portfolio, если он есть, иначе первый по имени.
+$FeDefault = if ($FeServices -contains "portfolio") { "portfolio" } elseif ($FeServices.Count -gt 0) { $FeServices[0] } else { $null }
 
 function Invoke-Compose {
     param([string[]]$ComposeArgs)
@@ -119,7 +130,12 @@ Dev commands:
         # .\dev.ps1 npm [service] [args...] — npm внутри контейнера фронтенда.
         # Первый аргумент считается именем фронтенда, только если он есть в
         # $FeServices; иначе идёт в npm как есть.
-        $fe = $FeServices[0]
+        if (-not $FeDefault) {
+            Write-Host "Не найден ни один фронтенд: нет frontend/*/compose.yml" -ForegroundColor Red
+            return
+        }
+
+        $fe = $FeDefault
         $npmArgs = if ($Rest) { @($Rest) } else { @() }
         if ($npmArgs.Count -gt 0 -and $FeServices -contains $npmArgs[0]) {
             $fe = $npmArgs[0]

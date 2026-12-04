@@ -28,7 +28,10 @@ class AuthTokenController extends Controller
         return response()->json([
             'token' => $result->token,
             'token_type' => 'Bearer',
-            'user' => new UserResource($result->user),
+            // Ресурс разворачивается в массив явно: вложенный JsonResource
+            // в response()->json() не проходит через ResourceResponse и не
+            // оборачивается в data — полагаться на это неявное поведение нельзя.
+            'user' => UserResource::make($result->user)->resolve($request),
         ], 201);
     }
 

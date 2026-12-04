@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\AuthTokenController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\RoleController;
+use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -25,5 +27,13 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/me', [MeController::class, 'show'])
             ->name('api.v1.me');
+
+        Route::apiResource('/users', UserController::class)->except(['edit', 'create']);
+
+        // Одна роль на пользователя: PUT заменяет текущую роль.
+        Route::put('/users/{user}/role', [UserController::class, 'assignRole'])
+            ->name('api.v1.users.role.update');
+
+        Route::apiResource('/roles', RoleController::class)->except(['edit', 'create']);
     });
 });

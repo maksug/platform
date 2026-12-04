@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Role;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Http\Request;
@@ -22,9 +23,20 @@ class UserResource extends JsonResource
             'name' => $user->name,
             'email' => $user->email,
             'email_verified_at' => $this->toIso8601($user->email_verified_at),
+            // Одна роль на пользователя: имя единственной записи из model_has_roles.
+            'role' => $this->roleName($user),
             'created_at' => $this->toIso8601($user->created_at),
             'updated_at' => $this->toIso8601($user->updated_at),
         ];
+    }
+
+    private function roleName(User $user): ?string
+    {
+        $role = $user->relationLoaded('roles')
+            ? $user->roles->first()
+            : $user->roles()->first();
+
+        return $role instanceof Role ? $role->name : null;
     }
 
     private function toIso8601(mixed $value): ?string
