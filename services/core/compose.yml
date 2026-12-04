@@ -24,7 +24,6 @@ x-core: &core
     - ./:/var/www/core
     # Генерируемые артефакты — в Linux-томах (bind-mount на Windows медленный)
     - core-vendor:/var/www/core/vendor
-    - core-node-modules:/var/www/core/node_modules
     - core-composer-cache:/composer-cache
   depends_on:
     pg:
@@ -95,7 +94,5 @@ services:
 volumes:
   core-vendor:
     name: foundation-core-vendor
-  core-node-modules:
-    name: foundation-core-node-modules
   core-composer-cache:
     name: foundation-core-composer-cache
