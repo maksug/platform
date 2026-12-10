@@ -22,7 +22,9 @@ return [
     'allowed_origins' => $origins,
     'allowed_origins_patterns' => [],
     'allowed_headers' => ['*'],
-    'exposed_headers' => [],
+    // Клиент должен уметь прочитать идентификатор запроса: по нему
+    // запись журнала аудита сопоставляется с логами приложения.
+    'exposed_headers' => ['X-Request-Id'],
     'max_age' => 86400,
     'supports_credentials' => false,
 ];

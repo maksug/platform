@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
 
-import { mdiAccountGroupOutline, mdiShieldCheckOutline, mdiViewDashboardOutline } from '@/icons'
+import { mdiAccountGroupOutline, mdiHistory, mdiShieldCheckOutline, mdiViewDashboardOutline } from '@/icons'
 
 const route = useRoute()
 
@@ -9,6 +9,7 @@ const items = [
     { title: 'Панель', icon: mdiViewDashboardOutline, to: { name: 'dashboard' } },
     { title: 'Пользователи', icon: mdiAccountGroupOutline, to: { name: 'users' } },
     { title: 'Роли', icon: mdiShieldCheckOutline, to: { name: 'roles' } },
+    { title: 'Журнал действий', icon: mdiHistory, to: { name: 'audit-logs' } },
 ]
 </script>
 

@@ -11,6 +11,7 @@ Laravel-сервис, отдающий REST API. Каталог самодост
 - **PHP**: 8.5 (FPM, Alpine), образ `foundation/core:dev`
 - **БД**: PostgreSQL 18 (Alpine)
 - **Кэш/Очереди**: Redis 8 (Alpine)
+- **События**: Kafka 4 (KRaft) — best-effort публикация журнала в топик `audit-events`
 - **Тесты**: Pest 4.7 (поверх PHPUnit 12), `RefreshDatabase`, БД `api_test`
 - **Качество кода**: Larastan 3.15 (level 6), Pint 1.32 (preset `laravel`)
 
@@ -47,12 +48,15 @@ Laravel-сервис, отдающий REST API. Каталог самодост
 ```
 app/
 ├── Actions/              # оркестраторы сценариев
+│   ├── Audit/
+│   │   └── ListAuditLogsAction.php  # чтение журнала с фильтрами
 │   ├── Auth/
 │   │   ├── LoginAction.php    # вызывает TokenService->issue()
 │   │   └── LogoutAction.php   # вызывает TokenService->revoke()
 │   ├── Roles/            # CRUD ролей
 │   └── Users/            # CRUD пользователей + AssignRoleAction
 ├── Data/                 # DTO
+│   ├── AuditContextData.php   # контекст запроса для журнала
 │   └── IssuedTokenData.php
 ├── Exceptions/           # доменные исключения
 │   ├── InvalidCredentialsException.php
@@ -61,33 +65,43 @@ app/
 ├── Http/
 │   ├── Controllers/
 │   │   └── Api/V1/
+│   │       ├── AuditLogController.php   # GET /api/v1/audit-logs
 │   │       ├── AuthTokenController.php  # POST/DELETE /api/v1/auth/token
 │   │       ├── MeController.php         # GET /api/v1/me
 │   │       ├── UserController.php       # /api/v1/users, PUT /users/{user}/role
 │   │       └── RoleController.php       # /api/v1/roles
 │   ├── Middleware/
+│   │   └── RequestId.php                # X-Request-Id + request_id в attributes
 │   ├── Requests/
+│   │   ├── Audit/
+│   │   │   └── IndexAuditLogsRequest.php
 │   │   ├── Auth/
 │   │   │   └── IssueTokenRequest.php
 │   │   ├── Roles/
 │   │   └── Users/                       # Store/Update/Index/AssignRole
 │   └── Resources/
+│       ├── AuditLogResource.php
 │       ├── RoleResource.php
 │       └── UserResource.php             # поле `role` (одна роль)
 ├── Models/
+│   ├── AuditLog.php         # immut-журнал: без timestamps и SoftDeletes
 │   ├── User.php             # + HasRoles (spatie)
 │   ├── Role.php             # extends пакета + SoftDeletes
 │   └── Permission.php       # extends пакета + SoftDeletes
 ├── Providers/
 ├── Services/             # бизнес-правила
+│   ├── Audit/
+│   │   └── AuditLogger.php     # единственная точка записи журнала
 │   ├── Auth/
 │   │   └── TokenService.php   # issue(), revoke()
 │   └── Users/
 │       ├── UserService.php      # create() с обязательной ролью, update(), delete()
 │       └── UserRoleService.php  # assign(): одна роль, замена текущей
 └── Support/
-    └── Actions/
-        └── Action.php         # базовый класс
+    ├── Actions/
+    │   └── Action.php         # базовый класс
+    └── Audit/
+        └── AuditAction.php    # enum кодов действий журнала
 ```
 
 **Цепочка запроса:**
@@ -112,6 +126,7 @@ POST /api/v1/auth/token
 - `.env.testing` — тестовая БД `api_test`; шаблон `.env.testing.example`.
 - `DB_*` должны совпадать с `POSTGRES_*` в `infra/.env`; проверка: `.\dev.ps1 env-check`.
 - `FRONTEND_URL` — origin фронтенда для CORS (`config/cors.php`); несколько значений — через запятую.
+- `KAFKA_*` (`config/kafka.php`) — публикация событий аудита; брокер необязателен, его недоступность не ломает запрос.
 - `.env` **не** передаётся через `env_file` в compose — Laravel читает файл сам.
 - Тесты идут на PostgreSQL, а не sqlite: нужна pg-специфика (citext, jsonb, регистр).
 
@@ -150,6 +165,8 @@ POST /api/v1/auth/token
 | `tests/Unit` пустая — git её не хранит, Pest падает | В каталоге лежит `.gitkeep` |
 | `role:admin` на sanctum-запросе ищет роль на guard `sanctum` | `auth:sanctum` вызывает `Auth::shouldUse('sanctum')` и меняет `auth.defaults.guard`; guard ролей зафиксирован (`Role::GUARD`, `User::$guard_name`) |
 | Второй `syncRoles`/`assignRole` для пользователя падает на индексе | Инвариант «одна роль»: назначать только через `UserRoleService::assign()` (замена), а не добавление |
+| `AuditLog` падает с `column "updated_at" does not exist` | У журнала нет `timestamps()`: модель объявляет `public $timestamps = false` |
+| Порядок ключей в `properties` (jsonb) не сохраняется | В тестах сравнивать `toEqual`, а не `toBe` |
 
 ## 🗺 Маршруты и эндпоинты
 | Метод | URI | Статус |
@@ -170,6 +187,7 @@ POST /api/v1/auth/token
 | GET | `/api/v1/roles/{role}` | одна роль (200 / 401 / 404) |
 | PUT | `/api/v1/roles/{role}` | переименование роли (200 / 401 / 404 / 422) |
 | DELETE | `/api/v1/roles/{role}` | мягкое удаление, `409` если роль назначена (204 / 401 / 404 / 409) |
+| GET | `/api/v1/audit-logs` | журнал действий, только чтение, роль `admin`, фильтры + пагинация (200 / 401 / 403 / 422) |
 
 Версия API — в пути. Контракт — `contracts/openapi.yaml`. Ошибки — `{"message": ...}`,
 ошибки валидации — `{"message": ..., "errors": {...}}`. Cookie-сессии не используются:
@@ -221,6 +239,32 @@ POST /api/v1/auth/token
 - Роуты на группы по ролям **пока не разделены**: защита проставляется точечно
   middleware'ом там, где это требуется бизнес-логикой (сейчас — назначение роли).
 
+## 🧾 Аудит действий (audit_logs)
+
+- Таблица `audit_logs` — **неизменяемый журнал**: записи не редактируются и не
+  удаляются. Это **исключение из правила soft delete**: нет `deleted_at`, нет
+  `timestamps()`, модель `AuditLog` объявляет `public $timestamps = false`.
+  Время события — `occurred_at`.
+- **Единственная точка записи — `App\Services\Audit\AuditLogger::log()`**.
+  Контроллеры и модели журнал не пишут. Новый сценарий (Action), который меняет
+  данные или сессию, обязан вызвать логгер:
+  `app(AuditLogger::class)->log(AuditAction::UserCreated, $user, ['role' => $role])`.
+- Коды действий — enum `App\Support\Audit\AuditAction` (`user.created`,
+  `user.updated`, `user.deleted`, `user.role.assigned`, `user.authenticated`,
+  `user.logout`, `role.created`, `role.updated`, `role.deleted`). Новый код
+  добавляется в enum, в фильтр `action` контракта и в тесты.
+- `properties` — **белый список** (`from`, `to`, `fields`, `name`, `role`,
+  `device_name`); пароли, токены и произвольные поля туда не попадают.
+- Контекст запроса (исполнитель, роль, маршрут, IP, user-agent, `X-Request-Id`,
+  статус) собирается в `AuditContextData` из request-скоупа — Action про HTTP
+  не знает. В консоли и очередях контекст пустой, запись всё равно создаётся.
+- После записи в БД событие best-effort уходит в Kafka-топик `audit-events`
+  (`config/kafka.php` → `KAFKA_TOPIC_AUDIT_EVENTS`); недоступность брокера
+  **не** ломает запрос.
+- Чтение — `GET /api/v1/audit-logs`, только роль `admin`; фильтры
+  `causer_id`, `subject` + `subject_id`, `action`, `from`/`to`, пагинация.
+  Наружу отдаётся алиас субъекта (`user`, `role`), а не FQCN модели.
+
 ## 📝 Правила для агентов
 - Все команды — внутри контейнера: `docker compose -f infra/docker-compose.yml exec core ...` или `.\dev.ps1 ...`.
 - Не использовать `make` — среда Windows.
@@ -229,4 +273,5 @@ POST /api/v1/auth/token
 - Секреты не логировать, не коммитить, не отдавать во фронтенд.
 - Миграции не править после мержа в `main` — только новая миграция.
 - Любое изменение публичного API сопровождается обновлением `contracts/openapi.yaml`.
-- **Soft delete обязателен**: каждая таблица содержит `$table->softDeletes()` (`deleted_at`), а соответствующая модель использует трейт `SoftDeletes`. Физическое удаление (`forceDelete`) — только по явному требованию бизнес-логики, не по умолчанию. Исключение — системные таблицы Sanctum/кэша/очередей (`personal_access_tokens`, `cache`, `jobs`) и pivot-таблицы без собственной сущности (`model_has_roles`, `model_has_permissions`, `role_has_permissions`): они чистятся физически (в т.ч. каскадно).
+- **Soft delete обязателен**: каждая таблица содержит `$table->softDeletes()` (`deleted_at`), а соответствующая модель использует трейт `SoftDeletes`. Физическое удаление (`forceDelete`) — только по явному требованию бизнес-логики, не по умолчанию. Исключения — системные таблицы Sanctum/кэша/очередей (`personal_access_tokens`, `cache`, `jobs`), pivot-таблицы без собственной сущности (`model_has_roles`, `model_has_permissions`, `role_has_permissions`) и неизменяемый журнал `audit_logs`: они чистятся физически (в т.ч. каскадно) либо не удаляются вовсе.
+- **Новый Action, меняющий данные или сессию, вызывает `AuditLogger`** — см. раздел «Аудит действий».

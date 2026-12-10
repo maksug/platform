@@ -30,6 +30,13 @@ it('issues a token for valid credentials', function () {
         ->assertJsonMissingPath('user.data');
 
     expect($response->json('token'))->toBeString()->not->toBeEmpty();
+
+    // Вход фиксируется в журнале, causer — сам вошедший пользователь.
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'user.authenticated',
+        'causer_id' => $user->id,
+        'subject_id' => $user->id,
+    ]);
 });
 
 it('rejects invalid credentials', function () {
@@ -61,6 +68,11 @@ it('revokes the current token', function () {
         ->assertNoContent();
 
     expect($user->tokens()->count())->toBe(0);
+
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'user.logout',
+        'causer_id' => $user->id,
+    ]);
 
     // В тестах приложение переиспользуется между запросами, и guard
     // кеширует пользователя. Сбрасываем его, чтобы проверить именно

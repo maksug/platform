@@ -3,6 +3,7 @@
 use App\Exceptions\InvalidCredentialsException;
 use App\Exceptions\RoleInUseException;
 use App\Exceptions\UserRoleRequiredException;
+use App\Http\Middleware\RequestId;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -24,6 +25,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // запрос без `Accept: application/json` пытается строить route('login')
         // и падает с 500 вместо честного 401.
         $middleware->redirectGuestsTo(fn (): ?string => null);
+
+        // Идентификатор запроса нужен всем API-маршрутам (журнал аудита,
+        // сопоставление с логами), поэтому ставим его первым в группе —
+        // до auth:sanctum.
+        $middleware->api(prepend: [RequestId::class]);
 
         // Алиасы ролей spatie/laravel-permission. Пакет их не регистрирует:
         // макросы Route::role() подставляют строку 'role:...', которая

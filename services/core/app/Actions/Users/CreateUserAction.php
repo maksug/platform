@@ -3,8 +3,10 @@
 namespace App\Actions\Users;
 
 use App\Models\User;
+use App\Services\Audit\AuditLogger;
 use App\Services\Users\UserService;
 use App\Support\Actions\Action;
+use App\Support\Audit\AuditAction;
 use Illuminate\Support\Arr;
 
 /**
@@ -15,16 +17,25 @@ use Illuminate\Support\Arr;
  */
 final class CreateUserAction extends Action
 {
-    public function __construct(private readonly UserService $users) {}
+    public function __construct(
+        private readonly UserService $users,
+        private readonly AuditLogger $audit,
+    ) {}
 
     /**
      * @param  array{name: string, email: string, password: string, role: string}  $attributes
      */
     public function handle(array $attributes): User
     {
-        return $this->users->create(
+        $user = $this->users->create(
             Arr::except($attributes, 'role'),
             $attributes['role'],
         );
+
+        $this->audit->log(AuditAction::UserCreated, $user, [
+            'role' => $attributes['role'],
+        ]);
+
+        return $user;
     }
 }

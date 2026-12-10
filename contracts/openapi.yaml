@@ -10,7 +10,8 @@ info:
     - схема меняется сначала здесь, затем в коде;
     - ломающие изменения — только в новой major-версии;
     - каждое изменение фиксируется в CHANGELOG.md.
-  version: 0.5.0
+  version: 0.6.0
+
   contact:
     name: Foundation backend team
   license:
@@ -32,6 +33,9 @@ tags:
     description: Управление пользователями (требует Bearer-токен)
   - name: roles
     description: Управление ролями RBAC (требует роль admin)
+  - name: audit
+    description: Журнал действий пользователей, только чтение (требует роль admin)
+
 
 security:
   - sanctum: []
@@ -564,7 +568,111 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /api/v1/audit-logs:
+    get:
+      operationId: listAuditLogs
+      tags:
+        - audit
+      summary: Журнал действий пользователей
+      description: |
+        Только чтение. Доступен роли `admin`.
+        Записи журнала неизменяемы и не удаляются; отдаются от новых к старым.
+
+        Фильтры комбинируются (AND): `causer_id`, `subject` + `subject_id`,
+        `action`, `from` / `to`.
+      security:
+        - sanctum: []
+      parameters:
+        - name: causer_id
+          in: query
+          description: ID пользователя, выполнившего действие
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: subject
+          in: query
+          description: Тип объекта действия
+          required: false
+          schema:
+            type: string
+            enum:
+              - user
+              - role
+        - name: subject_id
+          in: query
+          description: ID объекта действия (требует `subject`)
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: action
+          in: query
+          description: Код действия
+          required: false
+          schema:
+            type: string
+            enum:
+              - user.created
+              - user.updated
+              - user.deleted
+              - user.role.assigned
+              - user.authenticated
+              - user.logout
+              - role.created
+              - role.updated
+              - role.deleted
+        - name: from
+          in: query
+          description: Начало периода по occurred_at (включительно)
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Конец периода по occurred_at (включительно)
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: per_page
+          in: query
+          description: Количество записей на странице (1–100)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Страница журнала
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogListResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нужна роль admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации фильтров
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
 components:
+
   securitySchemes:
     sanctum:
       type: http
@@ -918,3 +1026,142 @@ components:
           examples:
             - admin
       additionalProperties: false
+
+    AuditLog:
+      type: object
+      required:
+        - id
+        - action
+        - occurred_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        action:
+          type: string
+          description: Код действия (см. фильтр `action`)
+          examples:
+            - user.role.assigned
+        causer_id:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          description: Кто выполнил действие (null для контекста без пользователя)
+        causer_role:
+          type:
+            - string
+            - 'null'
+          description: Роль исполнителя на момент действия (денормализована)
+          examples:
+            - admin
+        subject_type:
+          type:
+            - string
+            - 'null'
+          description: Тип объекта действия — алиас, а не имя класса
+          examples:
+            - user
+
+        subject_id:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        properties:
+          type:
+            - object
+            - 'null'
+          description: |
+            Белый список полей контекста. Значения секретов (пароли, токены)
+            в журнал не попадают; `fields` содержит имена изменённых полей.
+          additionalProperties: true
+          examples:
+            - from: user
+              to: admin
+        route:
+          type:
+            - string
+            - 'null'
+          description: Имя маршрута, по которому пришло действие
+          examples:
+            - api.v1.users.role.update
+        ip:
+          type:
+            - string
+            - 'null'
+          description: IP-адрес запроса (IPv4 или IPv6)
+
+        user_agent:
+          type:
+            - string
+            - 'null'
+        request_id:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        status_code:
+          type:
+            - integer
+            - 'null'
+        occurred_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    AuditLogListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+        links:
+          type: object
+          properties:
+            first:
+              type: string
+              format: uri
+            last:
+              type: string
+              format: uri
+            prev:
+              type:
+                - string
+                - 'null'
+              format: uri
+            next:
+              type:
+                - string
+                - 'null'
+              format: uri
+        meta:
+          type: object
+          required:
+            - current_page
+            - last_page
+            - per_page
+            - total
+          properties:
+            current_page:
+              type: integer
+            from:
+              type:
+                - integer
+                - 'null'
+            last_page:
+              type: integer
+            per_page:
+              type: integer
+            to:
+              type:
+                - integer
+                - 'null'
+            total:
+              type: integer
+      additionalProperties: false
+

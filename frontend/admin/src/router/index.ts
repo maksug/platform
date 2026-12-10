@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import AdminLayout from '@/layouts/AdminLayout.vue'
+import AuditLogsPage from '@/pages/AuditLogsPage.vue'
 import DashboardPage from '@/pages/DashboardPage.vue'
 import LoginPage from '@/pages/LoginPage.vue'
 import NotFoundPage from '@/pages/NotFoundPage.vue'
@@ -36,6 +37,12 @@ const router = createRouter({
                 { path: '', name: 'dashboard', component: DashboardPage, meta: { title: 'Панель' } },
                 { path: 'users', name: 'users', component: UsersPage, meta: { title: 'Пользователи' } },
                 { path: 'roles', name: 'roles', component: RolesPage, meta: { title: 'Роли' } },
+                {
+                    path: 'audit-logs',
+                    name: 'audit-logs',
+                    component: AuditLogsPage,
+                    meta: { title: 'Журнал действий' },
+                },
             ],
         },
         {

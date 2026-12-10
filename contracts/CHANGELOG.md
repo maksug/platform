@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-08
+
+### Добавлено
+- Тег `audit` и `GET /api/v1/audit-logs` — журнал действий пользователей, только чтение, требует роль `admin` (`200` / `401` / `403` / `422`).
+- Фильтры журнала: `causer_id`, `subject` (`user` | `role`) + `subject_id`, `action`, `from` / `to`, `per_page`.
+- Схемы `AuditLog`, `AuditLogListResponse`.
+- Заголовок ответа `X-Request-Id` (идентификатор запроса, совпадает с полем `request_id` в журнале).
+
+### Действия журнала (`AuditLog.action`)
+- `user.created`, `user.updated`, `user.deleted`, `user.role.assigned`, `user.authenticated`, `user.logout`.
+- `role.created`, `role.updated`, `role.deleted`.
+
+### Примечание
+- Значения полей в журнал не пишутся: для обновления — только имена изменённых атрибутов в `properties.fields`. Пароли и токены в журнал не попадают.
+
+
 ## [0.5.0] — 2026-12-02
 
 ### Изменено

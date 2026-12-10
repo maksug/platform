@@ -1,6 +1,6 @@
 import { HttpResponse, http } from 'msw'
 
-import { demoAccount, demoRoles, demoToken, demoUsers } from './data'
+import { demoAccount, demoAuditLogs, demoRoles, demoToken, demoUsers } from './data'
 
 /**
  * MSW-моки по контракту `contracts/openapi.yaml`.
@@ -41,6 +41,46 @@ function nowIso(): string {
     return new Date().toISOString()
 }
 
+/* -------------------------------------------------------------------------
+ * Журнал действий: страница только читает, мутации дописывают записи
+ * ---------------------------------------------------------------------- */
+
+let auditLogs = [...demoAuditLogs]
+let nextAuditLogId = Math.max(0, ...auditLogs.map((log) => log.id)) + 1
+
+/** Мок-исполнитель: всё в демо делает администратор из `demoAccount`. */
+const mockCauser = { id: demoAccount.user.id, role: 'admin' as string | null }
+
+interface AuditEntry {
+    action: string
+    subjectType: string | null
+    subjectId: number | null
+    properties: Record<string, unknown> | null
+    route: string
+    statusCode: number
+}
+
+function logAudit(entry: AuditEntry): void {
+    auditLogs = [
+        {
+            id: nextAuditLogId++,
+            action: entry.action,
+            causer_id: mockCauser.id,
+            causer_role: mockCauser.role,
+            subject_type: entry.subjectType,
+            subject_id: entry.subjectId,
+            properties: entry.properties,
+            route: entry.route,
+            ip: '127.0.0.1',
+            user_agent: 'MSW mock',
+            request_id: crypto.randomUUID(),
+            status_code: entry.statusCode,
+            occurred_at: nowIso(),
+        },
+        ...auditLogs,
+    ]
+}
+
 export const handlers = [
     http.post(`${api}/auth/token`, async ({ request }) => {
         const body = (await request.json().catch(() => ({}))) as {
@@ -58,6 +98,15 @@ export const handlers = [
             )
         }
 
+        logAudit({
+            action: 'user.authenticated',
+            subjectType: 'user',
+            subjectId: demoAccount.user.id,
+            properties: { device_name: 'MSW mock' },
+            route: 'api.v1.auth.token.store',
+            statusCode: 201,
+        })
+
         return HttpResponse.json(
             { token: demoToken, token_type: 'Bearer', user: demoAccount.user },
             { status: 201 },
@@ -68,6 +117,15 @@ export const handlers = [
         if (!isAuthorized(request)) {
             return unauthorized()
         }
+
+        logAudit({
+            action: 'user.logout',
+            subjectType: 'user',
+            subjectId: demoAccount.user.id,
+            properties: null,
+            route: 'api.v1.auth.token.destroy',
+            statusCode: 204,
+        })
 
         // 204: тело по контракту отсутствует.
         return new HttpResponse(null, { status: 204 })
@@ -165,6 +223,15 @@ export const handlers = [
 
         users = [...users, created]
 
+        logAudit({
+            action: 'user.created',
+            subjectType: 'user',
+            subjectId: created.id,
+            properties: { role: created.role },
+            route: 'api.v1.users.store',
+            statusCode: 201,
+        })
+
         return HttpResponse.json({ data: created }, { status: 201 })
     }),
 
@@ -205,7 +272,22 @@ export const handlers = [
             updated_at: nowIso(),
         }
 
+        const changedFields = (['name', 'email'] as const).filter(
+            (field) => body[field] !== undefined && body[field] !== users[index][field],
+        )
+
         users = users.map((item, i) => (i === index ? updated : item))
+
+        if (changedFields.length > 0) {
+            logAudit({
+                action: 'user.updated',
+                subjectType: 'user',
+                subjectId: updated.id,
+                properties: { fields: changedFields },
+                route: 'api.v1.users.update',
+                statusCode: 200,
+            })
+        }
 
         return HttpResponse.json({ data: updated })
     }),
@@ -221,6 +303,15 @@ export const handlers = [
         }
 
         users = users.filter((item) => item.id !== Number(params.id))
+
+        logAudit({
+            action: 'user.deleted',
+            subjectType: 'user',
+            subjectId: Number(params.id),
+            properties: null,
+            route: 'api.v1.users.destroy',
+            statusCode: 204,
+        })
 
         return new HttpResponse(null, { status: 204 })
     }),
@@ -248,9 +339,19 @@ export const handlers = [
             return validationError('role', `Роль не найдена: ${body.role}`)
         }
 
+        const previousRole = users[index].role
         const updated = { ...users[index], role: body.role, updated_at: nowIso() }
 
         users = users.map((item, i) => (i === index ? updated : item))
+
+        logAudit({
+            action: 'user.role.assigned',
+            subjectType: 'user',
+            subjectId: updated.id,
+            properties: { from: previousRole, to: body.role },
+            route: 'api.v1.users.role.update',
+            statusCode: 200,
+        })
 
         return HttpResponse.json({ data: updated })
     }),
@@ -323,6 +424,15 @@ export const handlers = [
 
         roles = [...roles, created]
 
+        logAudit({
+            action: 'role.created',
+            subjectType: 'role',
+            subjectId: created.id,
+            properties: { name: created.name },
+            route: 'api.v1.roles.store',
+            statusCode: 201,
+        })
+
         return HttpResponse.json({ data: created }, { status: 201 })
     }),
 
@@ -356,9 +466,21 @@ export const handlers = [
             return validationError('name', 'Роль с таким названием уже существует.')
         }
 
+        const previousName = roles[index].name
         const updated = { ...roles[index], name: body.name, updated_at: nowIso() }
 
         roles = roles.map((item, i) => (i === index ? updated : item))
+
+        if (previousName !== updated.name) {
+            logAudit({
+                action: 'role.updated',
+                subjectType: 'role',
+                subjectId: updated.id,
+                properties: { from: previousName, to: updated.name },
+                route: 'api.v1.roles.update',
+                statusCode: 200,
+            })
+        }
 
         return HttpResponse.json({ data: updated })
     }),
@@ -382,8 +504,73 @@ export const handlers = [
             )
         }
 
+        const removedName = roles[index].name
+
         roles = roles.filter((item) => item.id !== Number(params.id))
 
+        logAudit({
+            action: 'role.deleted',
+            subjectType: 'role',
+            subjectId: Number(params.id),
+            properties: { name: removedName },
+            route: 'api.v1.roles.destroy',
+            statusCode: 204,
+        })
+
         return new HttpResponse(null, { status: 204 })
+    }),
+
+    /* -----------------------------------------------------------------------
+     * Audit log (только чтение)
+     * -------------------------------------------------------------------- */
+
+    http.get(`${api}/audit-logs`, ({ request }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const url = new URL(request.url)
+        const causerId = url.searchParams.get('causer_id')
+        const subject = url.searchParams.get('subject')
+        const subjectId = url.searchParams.get('subject_id')
+        const action = url.searchParams.get('action')
+        const from = url.searchParams.get('from')
+        const to = url.searchParams.get('to')
+        const page = Math.max(1, Number(url.searchParams.get('page') ?? 1))
+        const perPage = Math.max(1, Number(url.searchParams.get('per_page') ?? 20))
+
+        const filtered = auditLogs
+            .filter((log) => causerId === null || log.causer_id === Number(causerId))
+            .filter((log) => subject === null || log.subject_type === subject)
+            .filter((log) => subjectId === null || log.subject_id === Number(subjectId))
+            .filter((log) => action === null || log.action === action)
+            .filter((log) => from === null || Date.parse(log.occurred_at) >= Date.parse(from))
+            .filter((log) => to === null || Date.parse(log.occurred_at) <= Date.parse(to))
+            .sort(
+                (a, b) =>
+                    Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || b.id - a.id,
+            )
+
+        const start = (page - 1) * perPage
+        const slice = filtered.slice(start, start + perPage)
+        const lastPage = Math.max(1, Math.ceil(filtered.length / perPage))
+
+        return HttpResponse.json({
+            data: slice,
+            links: {
+                first: `${api}/audit-logs?page=1`,
+                last: `${api}/audit-logs?page=${lastPage}`,
+                prev: page > 1 ? `${api}/audit-logs?page=${page - 1}` : null,
+                next: page < lastPage ? `${api}/audit-logs?page=${page + 1}` : null,
+            },
+            meta: {
+                current_page: page,
+                from: slice.length > 0 ? start + 1 : null,
+                last_page: lastPage,
+                per_page: perPage,
+                to: slice.length > 0 ? start + slice.length : null,
+                total: filtered.length,
+            },
+        })
     }),
 ]

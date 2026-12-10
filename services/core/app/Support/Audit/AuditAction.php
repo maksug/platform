@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support\Audit;
+
+/**
+ * Допустимые действия в журнале аудита.
+ *
+ * Строки попадают в колонку `audit_logs.action` и в ответы API, поэтому
+ * менять их нельзя — только добавлять новые. Единый список нужен, чтобы
+ * фильтры фронта и тесты ссылались на константы, а не на строки-литералы.
+ */
+enum AuditAction: string
+{
+    case UserCreated = 'user.created';
+    case UserUpdated = 'user.updated';
+    case UserDeleted = 'user.deleted';
+    case UserRoleAssigned = 'user.role.assigned';
+    case UserAuthenticated = 'user.authenticated';
+    case UserLogout = 'user.logout';
+
+    case RoleCreated = 'role.created';
+    case RoleUpdated = 'role.updated';
+    case RoleDeleted = 'role.deleted';
+}

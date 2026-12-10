@@ -205,6 +205,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Журнал действий пользователей
+         * @description Только чтение. Доступен роли `admin`.
+         *     Записи журнала неизменяемы и не удаляются; отдаются от новых к старым.
+         *
+         *     Фильтры комбинируются (AND): `causer_id`, `subject` + `subject_id`,
+         *     `action`, `from` / `to`.
+         */
+        get: operations["listAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -351,6 +375,77 @@ export interface components {
              * @example admin
              */
             role: string;
+        };
+        AuditLog: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description Код действия (см. фильтр `action`)
+             * @example user.role.assigned
+             */
+            action: string;
+            /**
+             * Format: int64
+             * @description Кто выполнил действие (null для контекста без пользователя)
+             */
+            causer_id?: number | null;
+            /**
+             * @description Роль исполнителя на момент действия (денормализована)
+             * @example admin
+             */
+            causer_role?: string | null;
+            /**
+             * @description Тип объекта действия — алиас, а не имя класса
+             * @example user
+             */
+            subject_type?: string | null;
+            /** Format: int64 */
+            subject_id?: number | null;
+            /**
+             * @description Белый список полей контекста. Значения секретов (пароли, токены)
+             *     в журнал не попадают; `fields` содержит имена изменённых полей.
+             * @example {
+             *       "from": "user",
+             *       "to": "admin"
+             *     }
+             */
+            properties?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * @description Имя маршрута, по которому пришло действие
+             * @example api.v1.users.role.update
+             */
+            route?: string | null;
+            /** @description IP-адрес запроса (IPv4 или IPv6) */
+            ip?: string | null;
+            user_agent?: string | null;
+            /** Format: uuid */
+            request_id?: string | null;
+            status_code?: number | null;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        AuditLogListResponse: {
+            data: components["schemas"]["AuditLog"][];
+            links?: {
+                /** Format: uri */
+                first?: string;
+                /** Format: uri */
+                last?: string;
+                /** Format: uri */
+                prev?: string | null;
+                /** Format: uri */
+                next?: string | null;
+            };
+            meta: {
+                current_page: number;
+                from?: number | null;
+                last_page: number;
+                per_page: number;
+                to?: number | null;
+                total: number;
+            };
         };
     };
     responses: never;
@@ -990,6 +1085,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAuditLogs: {
+        parameters: {
+            query?: {
+                /** @description ID пользователя, выполнившего действие */
+                causer_id?: number;
+                /** @description Тип объекта действия */
+                subject?: "user" | "role";
+                /** @description ID объекта действия (требует `subject`) */
+                subject_id?: number;
+                /** @description Код действия */
+                action?: "user.created" | "user.updated" | "user.deleted" | "user.role.assigned" | "user.authenticated" | "user.logout" | "role.created" | "role.updated" | "role.deleted";
+                /** @description Начало периода по occurred_at (включительно) */
+                from?: string;
+                /** @description Конец периода по occurred_at (включительно) */
+                to?: string;
+                /** @description Количество записей на странице (1–100) */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница журнала */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogListResponse"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нужна роль admin) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Ошибка валидации фильтров */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
                 };
             };
         };

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
@@ -95,6 +96,13 @@ it('creates a user with the required role', function () {
     $created = User::where('email', 'test@example.com')->firstOrFail();
     expect(Hash::check('secret12345', (string) $created->password))->toBeTrue()
         ->and($created->roles->pluck('name')->all())->toBe(['admin']);
+
+    // Действие попало в журнал аудита.
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'user.created',
+        'causer_id' => $admin->id,
+        'subject_id' => $created->id,
+    ]);
 });
 
 it('rejects a user without a role', function () {
@@ -198,6 +206,15 @@ it('updates a user', function () {
         ])
         ->assertOk()
         ->assertJsonPath('data.name', 'New Name');
+
+    // В журнале — имя действия и список изменённых полей, без значений.
+    $log = AuditLog::query()
+        ->where('action', 'user.updated')
+        ->where('subject_id', $user->id)
+        ->sole();
+
+    expect($log->causer_id)->toBe($admin->id)
+        ->and($log->properties)->toBe(['fields' => ['name']]);
 });
 
 it('updates password on user', function () {
@@ -257,6 +274,12 @@ it('soft-deletes a user', function () {
         ->assertNoContent();
 
     expect($user->refresh()->trashed())->toBeTrue();
+
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'user.deleted',
+        'causer_id' => $admin->id,
+        'subject_id' => $user->id,
+    ]);
 });
 
 it('returns 404 for soft-deleted user on delete', function () {
@@ -286,6 +309,14 @@ it('replaces the single user role', function () {
         ->assertJsonPath('data.role', 'admin');
 
     expect($user->fresh()?->roles->pluck('name')->all())->toBe(['admin']);
+
+    // Журнал фиксирует переход роли, а не только итоговое состояние.
+    $log = AuditLog::query()
+        ->where('action', 'user.role.assigned')
+        ->where('subject_id', $user->id)
+        ->sole();
+
+    expect($log->properties)->toEqual(['from' => 'user', 'to' => 'admin']);
 });
 
 it('requires admin to change a role', function () {

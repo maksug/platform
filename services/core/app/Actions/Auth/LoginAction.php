@@ -3,9 +3,11 @@
 namespace App\Actions\Auth;
 
 use App\Data\IssuedTokenData;
+use App\Services\Audit\AuditLogger;
 use App\Services\Auth\TokenService;
 use App\Services\Kafka\KafkaService;
 use App\Support\Actions\Action;
+use App\Support\Audit\AuditAction;
 
 /**
  * Сценарий: аутентификация по email+password и выдача токена Sanctum.
@@ -19,6 +21,7 @@ final class LoginAction extends Action
     public function __construct(
         private readonly TokenService $tokens,
         private readonly KafkaService $kafka,
+        private readonly AuditLogger $audit,
     ) {}
 
     public function handle(string $email, string $password, string $device_name = 'api'): IssuedTokenData
@@ -31,6 +34,12 @@ final class LoginAction extends Action
             'device_name' => $device_name,
             'occurred_at' => now()->toIso8601String(),
         ]);
+
+        // На входе запрос ещё анонимный: `$request->user()` пуст, поэтому
+        // causer передаётся явно — это вошедший пользователь.
+        $this->audit->log(AuditAction::UserAuthenticated, $result->user, [
+            'device_name' => $device_name,
+        ], $result->user);
 
         return $result;
     }

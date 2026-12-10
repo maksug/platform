@@ -115,8 +115,10 @@ services/core/
 │   │   ├── Controllers/Api/V1/ # контроллеры версии v1
 │   │   ├── Requests/Users/     # FormRequest'ы
 │   │   └── Resources/          # UserResource, RoleResource
-│   ├── Models/                 # User, Role, Permission
+│   ├── Models/                 # User, Role, Permission, AuditLog
 │   ├── Services/Users/         # UserService, UserRoleService
+│   ├── Services/Audit/         # AuditLogger — запись журнала действий
+│   ├── Support/Audit/          # AuditAction — коды действий
 │   └── Support/Actions/Action.php  # базовый класс-маркер для Action
 ├── database/
 │   ├── migrations/             # схема БД, по файлу на изменение
@@ -591,6 +593,66 @@ final class CreateCategoryAction extends Action
   Larastan проверит, что вы не читаете несуществующий ключ.
 - В Action нет валидации и нет `response()` — только «взять данные → позвать сервис».
 
+### 9.1. Аудит: Action вызывает `AuditLogger`
+
+Если Action меняет данные или сессию (создание/обновление/удаление, назначение
+роли, вход/выход), после успешной операции он обязан записать событие в журнал.
+Единственная точка записи — `App\Services\Audit\AuditLogger`; контроллеры и модели
+журнал не пишут.
+
+```php
+<?php
+
+namespace App\Actions\Categories;
+
+use App\Models\Category;
+use App\Services\Audit\AuditLogger;
+use App\Services\Categories\CategoryService;
+use App\Support\Actions\Action;
+use App\Support\Audit\AuditAction;
+
+final class CreateCategoryAction extends Action
+{
+    public function __construct(
+        private readonly CategoryService $categories,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    /**
+     * @param array{name: string, description?: string|null} $attributes
+     */
+    public function handle(array $attributes): Category
+    {
+        $category = $this->categories->create($attributes);
+
+        $this->audit->log(AuditAction::CategoryCreated, $category, [
+            'name' => $category->name,
+        ]);
+
+        return $category;
+    }
+}
+```
+
+Правила:
+
+- Вызов — **после** успешной мутации. Если сервис бросил исключение, события
+  не было и журнал не пишется.
+- В `properties` попадают только поля из белого списка (`from`, `to`, `fields`,
+  `name`, `role`, `device_name`). Пароли, токены и произвольные данные туда
+  не передаются — `AuditLogger` их отбросит.
+- Новый код действия добавляется в enum `App\Support\Audit\AuditAction`,
+  в фильтр `action` контракта (`contracts/openapi.yaml`) и в тесты.
+- Контекст (исполнитель, роль, маршрут, IP, `X-Request-Id`, статус) сервис
+  собирает сам из request-скоупа — Action про HTTP не знает.
+- Для входа/выхода текущий пользователь ещё (или уже) не в `Auth::user()`,
+  поэтому causer передаётся явно:
+  `$this->audit->log(AuditAction::UserAuthenticated, $user, [], $user)`.
+- `audit_logs` — неизменяемый журнал: **без** `softDeletes()` и `timestamps()`,
+  модель объявляет `public $timestamps = false`.
+- Код `CategoryCreated` в примере условный (сущность Category — учебная): в
+  текущем `AuditAction` есть только `user.*` и `role.*`.
+
 ---
 
 ## 10. Шаг 7 — FormRequest (валидация)
@@ -1004,6 +1066,7 @@ class CategoryNotEmptyException extends DomainException
 | Пустое/некорректное поле | `422` + имя поля в `errors` |
 | Уникальность / чужая запись | `422` |
 | Мягкое удаление | `204`, записи нет в списке, `assertSoftDeleted` |
+| Мутабельное действие | в `audit_logs` появилась запись с ожидаемым `action` (`assertDatabaseHas`) |
 | Ответ не содержит секретов | `assertJsonMissingPath('data.password')` |
 
 ### 15.2. Пример файла
@@ -1434,6 +1497,7 @@ git ls-files | findstr /i ".env"            # в индексе только *.e
 - [ ] Сидер (если нужны демо-данные) идемпотентен
 - [ ] Сервис: правила, транзакции, доменные исключения
 - [ ] Action на каждое действие: `List…`, `Show…` (если нужна логика), `Create…`, `Update…`, `Delete…`
+- [ ] Мутабельные Action пишут событие в журнал через `AuditLogger` (см. 9.1)
 - [ ] `FormRequest`: `Store…`, `Update…`, `Index…` + `authorize()` + `messages()`
 - [ ] `Resource`: белый список полей, ISO-8601 даты, без секретов
 - [ ] Контроллер: только Request → Action → Resource
@@ -1475,6 +1539,8 @@ git ls-files | findstr /i ".env"            # в индексе только *.e
 | Миграцию переписали после коммита | у коллеги новая колонка не появилась, тесты падают | новая миграция `add_...` |
 | Логика в контроллере | тесты правила невозможны без HTTP | вынести в Service, вызвать из Action |
 | `roles` массивом, когда инвариант «одна роль» | второй `assignRole` падает на индексе | `UserRoleService::assign()` (замена), а не добавление |
+| Мутабельный Action не пишет в журнал | инцидент без следов: кто и когда менял — неизвестно | `AuditLogger::log()` после успешной мутации (9.1) |
+| Модель журнала без `public $timestamps = false` | `SQLSTATE[42703]: column "updated_at" does not exist` | `audit_logs` без `timestamps()`, время — `occurred_at` |
 | Guard ролей читается из конфига в запросе | `role:admin` ищет роль на guard `sanctum`, всегда `403` | `Role::GUARD` + `User::$guard_name` зафиксированы |
 | `configure()` в фабрике `protected` | `Fatal Error: Access level` | в Laravel 13 он `public` |
 | Ответ отдаёт модель напрямую | в JSON попал `password`, `deleted_at` | всегда через `Resource` |

@@ -40,6 +40,8 @@ return [
     'topics' => [
         // События пользователей: user.authenticated и т.п.
         'user_events' => env('KAFKA_TOPIC_USER_EVENTS', 'user-events'),
+        // Дублирование записей журнала аудита (источник истины — таблица audit_logs).
+        'audit_events' => env('KAFKA_TOPIC_AUDIT_EVENTS', 'audit-events'),
     ],
 
 ];

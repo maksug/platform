@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthTokenController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\RoleController;
@@ -35,5 +36,11 @@ Route::prefix('v1')->group(function (): void {
             ->name('api.v1.users.role.update');
 
         Route::apiResource('/roles', RoleController::class)->except(['edit', 'create']);
+
+        // Журнал действий: только чтение и только для админа.
+        Route::middleware('role:admin')->group(function (): void {
+            Route::get('/audit-logs', [AuditLogController::class, 'index'])
+                ->name('api.v1.audit-logs.index');
+        });
     });
 });
