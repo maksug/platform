@@ -39,8 +39,8 @@ class StoreUserRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'role.required' => 'Роль обязательна: у пользователя ровно одна роль.',
-            'role.exists' => 'Такой роли нет.',
+            'role.required' => __('api.role.required'),
+            'role.exists' => __('api.role.not_found'),
         ];
     }
 }

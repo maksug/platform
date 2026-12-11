@@ -1,0 +1,28 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| Сообщения API (en)
+|--------------------------------------------------------------------------
+|
+| Тексты ошибок публичного API. Язык ответа выбирается заголовком
+| Accept-Language (middleware SetLocale); ключи дублируются в
+| lang/ru/api.php. Английский — fallback (APP_FALLBACK_LOCALE).
+|
+*/
+
+return [
+
+    'auth' => [
+        'invalid_credentials' => 'The provided credentials are incorrect.',
+        'unauthenticated' => 'Unauthenticated.',
+        'forbidden' => 'Forbidden.',
+    ],
+
+    'role' => [
+        'required' => 'A role is required: a user has exactly one role.',
+        'not_found' => 'No such role.',
+        'in_use' => 'The role is assigned to users and cannot be deleted.',
+    ],
+
+];

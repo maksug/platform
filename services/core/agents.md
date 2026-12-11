@@ -130,6 +130,27 @@ POST /api/v1/auth/token
 - `.env` **не** передаётся через `env_file` в compose — Laravel читает файл сам.
 - Тесты идут на PostgreSQL, а не sqlite: нужна pg-специфика (citext, jsonb, регистр).
 
+## 🌐 Локализация (Accept-Language)
+
+- Язык ответа выбирает middleware `App\Http\Middleware\SetLocale` (группа `api`,
+  после `RequestId`): `Accept-Language` (`ru-RU,ru;q=0.9,en`), сравнение по
+  основному подтегу, поддерживаются `en` и `ru` (`SetLocale::SUPPORTED`).
+- Нет заголовка или язык не поддерживается → `config('app.locale')`
+  (`APP_LOCALE`, по умолчанию `en`); `fallback_locale` — `en`.
+- Тексты: `lang/en/api.php` и `lang/ru/api.php` (доменные ошибки и 401/403),
+  `lang/ru/validation.php` (сообщения валидатора; ключей нет — берётся
+  английский из фреймворка).
+- Доменные исключения несут **ключ** перевода (`MESSAGE_KEY` /
+  `translationKey()`), а не готовый текст; HTTP-рендер в `bootstrap/app.php`
+  переводит его через `__()`. Новое исключение = ключ в обоих `api.php`
+  + `MESSAGE_KEY` + рендер.
+- Сообщения FormRequest (`messages()`) — тоже ключи `__()`, не строки.
+- Новый язык = каталог `lang/{locale}/` + локаль в `SetLocale::SUPPORTED`.
+- Ответы, зависящие от языка, получают `Vary: Accept-Language`.
+- Контент в БД не переводится (отдельная задача: jsonb-колонки или
+  таблица переводов). Роли и статусы отдаются кодами (`admin`, `user`) —
+  подписи на клиенте.
+
 ## 🧪 Тесты и качество кода
 - Pest 4.7, `RefreshDatabase` включён для `Feature`.
 - Larastan level 6, пути `app/ database/ routes/`; тесты в анализ не входят (Pest-плагин есть только для Pest 5).
@@ -167,6 +188,7 @@ POST /api/v1/auth/token
 | Второй `syncRoles`/`assignRole` для пользователя падает на индексе | Инвариант «одна роль»: назначать только через `UserRoleService::assign()` (замена), а не добавление |
 | `AuditLog` падает с `column "updated_at" does not exist` | У журнала нет `timestamps()`: модель объявляет `public $timestamps = false` |
 | Порядок ключей в `properties` (jsonb) не сохраняется | В тестах сравнивать `toEqual`, а не `toBe` |
+| Суффикс «(and N more errors)» в `message` ошибки валидации остаётся английским | Его формирует фреймворк, ключа перевода нет; итоговое сообщение собирается из первой ошибки валидации — она переводится |
 
 ## 🗺 Маршруты и эндпоинты
 | Метод | URI | Статус |

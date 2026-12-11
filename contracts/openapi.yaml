@@ -10,7 +10,14 @@ info:
     - схема меняется сначала здесь, затем в коде;
     - ломающие изменения — только в новой major-версии;
     - каждое изменение фиксируется в CHANGELOG.md.
-  version: 0.6.0
+
+    Локализация:
+    - язык сообщений об ошибках выбирается заголовком `Accept-Language`
+      (BCP-47, сравнение по основному подтегу: `ru-RU` и `ru` — русский);
+    - поддерживаются `en` и `ru`; неизвестный язык или отсутствие
+      заголовка — английский (`APP_LOCALE` / `APP_FALLBACK_LOCALE`);
+    - сообщения, зависящие от языка, отвечают с `Vary: Accept-Language`.
+  version: 0.7.0
 
   contact:
     name: Foundation backend team
@@ -891,6 +898,7 @@ components:
       properties:
         message:
           type: string
+          description: Текст ошибки на языке запроса (`Accept-Language`).
           examples:
             - Unauthenticated.
       additionalProperties: false
@@ -903,10 +911,14 @@ components:
       properties:
         message:
           type: string
+          description: |
+            Итоговое сообщение на языке запроса: первая ошибка валидации
+            с счётчиком остальных (`(and N more errors)`).
           examples:
             - The given data was invalid.
         errors:
           type: object
+          description: Ошибки по полям на языке запроса (`Accept-Language`).
           additionalProperties:
             type: array
             items:

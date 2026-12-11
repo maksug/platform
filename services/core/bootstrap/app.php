@@ -4,11 +4,14 @@ use App\Exceptions\InvalidCredentialsException;
 use App\Exceptions\RoleInUseException;
 use App\Exceptions\UserRoleRequiredException;
 use App\Http\Middleware\RequestId;
+use App\Http\Middleware\SetLocale;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Spatie\Permission\Exceptions\RoleDoesNotExist;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
@@ -28,8 +31,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Идентификатор запроса нужен всем API-маршрутам (журнал аудита,
         // сопоставление с логами), поэтому ставим его первым в группе —
-        // до auth:sanctum.
-        $middleware->api(prepend: [RequestId::class]);
+        // до auth:sanctum. Следом — выбор языка ответа по Accept-Language.
+        $middleware->api(prepend: [RequestId::class, SetLocale::class]);
 
         // Алиасы ролей spatie/laravel-permission. Пакет их не регистрирует:
         // макросы Route::role() подставляют строку 'role:...', которая
@@ -47,31 +50,49 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Доменные исключения -> HTTP-ответ. Инкапсуляция: сервисы бросают
         // предметные ошибки, а не PrepareMessage; транспорт решает код.
+        // Исключения несут ключ перевода (translationKey()), язык ответа
+        // уже выбран middleware SetLocale по Accept-Language.
         $exceptions->render(function (InvalidCredentialsException $e, Request $request) {
+            $message = __($e->translationKey());
+
             return response()->json([
-                'message' => $e->getMessage(),
-                'errors' => ['email' => [$e->getMessage()]],
+                'message' => $message,
+                'errors' => ['email' => [$message]],
             ], 422);
         });
 
         // Одна обязательная роль: пустая роль и исчезнувшая роль — ошибка
         // валидации поля `role`, а не 500.
         $exceptions->render(function (UserRoleRequiredException $e, Request $request) {
+            $message = __($e->translationKey());
+
             return response()->json([
-                'message' => $e->getMessage(),
-                'errors' => ['role' => [$e->getMessage()]],
+                'message' => $message,
+                'errors' => ['role' => [$message]],
             ], 422);
         });
 
         $exceptions->render(function (RoleDoesNotExist $e, Request $request) {
+            $message = __('api.role.not_found');
+
             return response()->json([
-                'message' => $e->getMessage(),
-                'errors' => ['role' => [$e->getMessage()]],
+                'message' => $message,
+                'errors' => ['role' => [$message]],
             ], 422);
         });
 
         // Удаление роли, назначенной пользователям, оставило бы их без роли.
         $exceptions->render(function (RoleInUseException $e, Request $request) {
-            return response()->json(['message' => $e->getMessage()], 409);
+            return response()->json(['message' => __($e->translationKey())], 409);
+        });
+
+        // 401 и 403 приходят от фреймворка и spatie на английском: отдаём
+        // их на языке запроса, сохраняя тело {message}.
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            return response()->json(['message' => __('api.auth.unauthenticated')], 401);
+        });
+
+        $exceptions->render(function (UnauthorizedException $e, Request $request) {
+            return response()->json(['message' => __('api.auth.forbidden')], 403);
         });
     })->create();
