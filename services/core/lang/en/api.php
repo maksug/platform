@@ -25,4 +25,10 @@ return [
         'in_use' => 'The role is assigned to users and cannot be deleted.',
     ],
 
+    'user' => [
+        'self_block' => 'You cannot block your own account.',
+        'blocked' => 'The account is blocked.',
+        'block_required' => 'Specify whether to block the account or unblock it.',
+    ],
+
 ];

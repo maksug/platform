@@ -45,6 +45,8 @@ const actionOptions: { title: string; value: AuditActionFilter }[] = [
     { title: 'Пользователь изменён', value: 'user.updated' },
     { title: 'Пользователь удалён', value: 'user.deleted' },
     { title: 'Роль назначена', value: 'user.role.assigned' },
+    { title: 'Пользователь заблокирован', value: 'user.blocked' },
+    { title: 'Пользователь разблокирован', value: 'user.unblocked' },
     { title: 'Вход', value: 'user.authenticated' },
     { title: 'Выход', value: 'user.logout' },
     { title: 'Роль создана', value: 'role.created' },
@@ -119,6 +121,12 @@ function actionColor(action: string): string {
     }
     if (action.endsWith('role.assigned')) {
         return 'warning'
+    }
+    if (action.endsWith('.blocked')) {
+        return 'error'
+    }
+    if (action.endsWith('.unblocked')) {
+        return 'success'
     }
 
     return 'primary'

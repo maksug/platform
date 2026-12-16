@@ -1,6 +1,7 @@
 import { request } from './http'
 import type {
     User,
+    UserBlockRequest,
     UserCreateRequest,
     UserEnvelope,
     UserListResponse,
@@ -61,4 +62,17 @@ export async function updateUser(id: number, payload: UserUpdateRequest): Promis
 /** DELETE /api/v1/users/{id} — мягкое удаление (204). */
 export function deleteUser(id: number): Promise<void> {
     return request<void>(`/users/${id}`, { method: 'DELETE' })
+}
+
+/**
+ * PUT /api/v1/users/{id}/block — блокировка или разблокировка админом.
+ * Блокировка завершает сессии пользователя на сервере.
+ */
+export async function setUserBlocked(id: number, payload: UserBlockRequest): Promise<User> {
+    const envelope = await request<UserEnvelope>(`/users/${id}/block`, {
+        method: 'PUT',
+        body: payload,
+    })
+
+    return envelope.data
 }

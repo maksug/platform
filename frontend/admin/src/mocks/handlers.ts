@@ -217,6 +217,7 @@ export const handlers = [
             email: body.email,
             email_verified_at: null,
             role: body.role,
+            blocked: false,
             created_at: timestamp,
             updated_at: timestamp,
         }
@@ -350,6 +351,50 @@ export const handlers = [
             subjectId: updated.id,
             properties: { from: previousRole, to: body.role },
             route: 'api.v1.users.role.update',
+            statusCode: 200,
+        })
+
+        return HttpResponse.json({ data: updated })
+    }),
+
+    /* -----------------------------------------------------------------------
+     * Block / unblock user (только админ)
+     * -------------------------------------------------------------------- */
+
+    http.put(`${api}/users/:id/block`, async ({ request, params }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const index = users.findIndex((item) => item.id === Number(params.id))
+        if (index === -1) {
+            return notFound()
+        }
+
+        const body = (await request.json().catch(() => ({}))) as { blocked?: boolean }
+
+        if (typeof body.blocked !== 'boolean') {
+            return validationError(
+                'blocked',
+                'Укажите, блокировать учётную запись или снять блокировку.',
+            )
+        }
+
+        if (body.blocked && users[index].id === demoAccount.user.id) {
+            return validationError('blocked', 'Нельзя заблокировать собственную учётную запись.')
+        }
+
+        const wasBlocked = users[index].blocked
+        const updated = { ...users[index], blocked: body.blocked, updated_at: nowIso() }
+
+        users = users.map((item, i) => (i === index ? updated : item))
+
+        logAudit({
+            action: body.blocked ? 'user.blocked' : 'user.unblocked',
+            subjectType: 'user',
+            subjectId: updated.id,
+            properties: { from: wasBlocked, to: body.blocked },
+            route: 'api.v1.users.block.update',
             statusCode: 200,
         })
 

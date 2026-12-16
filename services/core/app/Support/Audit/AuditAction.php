@@ -17,6 +17,8 @@ enum AuditAction: string
     case UserUpdated = 'user.updated';
     case UserDeleted = 'user.deleted';
     case UserRoleAssigned = 'user.role.assigned';
+    case UserBlocked = 'user.blocked';
+    case UserUnblocked = 'user.unblocked';
     case UserAuthenticated = 'user.authenticated';
     case UserLogout = 'user.logout';
 

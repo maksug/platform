@@ -54,13 +54,15 @@ app/
 │   │   ├── LoginAction.php    # вызывает TokenService->issue()
 │   │   └── LogoutAction.php   # вызывает TokenService->revoke()
 │   ├── Roles/            # CRUD ролей
-│   └── Users/            # CRUD пользователей + AssignRoleAction
+│   └── Users/            # CRUD пользователей + AssignRoleAction, SetUserBlockAction
 ├── Data/                 # DTO
 │   ├── AuditContextData.php   # контекст запроса для журнала
 │   └── IssuedTokenData.php
 ├── Exceptions/           # доменные исключения
 │   ├── InvalidCredentialsException.php
 │   ├── RoleInUseException.php        # удаление назначенной роли -> 409
+│   ├── SelfBlockException.php        # самоблокировка админа -> 422
+│   ├── UserBlockedException.php      # вход заблокированного -> 403
 │   └── UserRoleRequiredException.php # пустая роль -> 422
 ├── Http/
 │   ├── Controllers/
@@ -68,7 +70,7 @@ app/
 │   │       ├── AuditLogController.php   # GET /api/v1/audit-logs
 │   │       ├── AuthTokenController.php  # POST/DELETE /api/v1/auth/token
 │   │       ├── MeController.php         # GET /api/v1/me
-│   │       ├── UserController.php       # /api/v1/users, PUT /users/{user}/role
+│   │       ├── UserController.php       # /api/v1/users, PUT /users/{user}/role|block
 │   │       └── RoleController.php       # /api/v1/roles
 │   ├── Middleware/
 │   │   └── RequestId.php                # X-Request-Id + request_id в attributes
@@ -78,14 +80,14 @@ app/
 │   │   ├── Auth/
 │   │   │   └── IssueTokenRequest.php
 │   │   ├── Roles/
-│   │   └── Users/                       # Store/Update/Index/AssignRole
+│   │   └── Users/                       # Store/Update/Index/AssignRole/SetUserBlock
 │   └── Resources/
 │       ├── AuditLogResource.php
 │       ├── RoleResource.php
-│       └── UserResource.php             # поле `role` (одна роль)
+│       └── UserResource.php             # поле `role` (одна роль) и `blocked`
 ├── Models/
 │   ├── AuditLog.php         # immut-журнал: без timestamps и SoftDeletes
-│   ├── User.php             # + HasRoles (spatie)
+│   ├── User.php             # + HasRoles (spatie), blocked_at и isBlocked()
 │   ├── Role.php             # extends пакета + SoftDeletes
 │   └── Permission.php       # extends пакета + SoftDeletes
 ├── Providers/
@@ -93,9 +95,9 @@ app/
 │   ├── Audit/
 │   │   └── AuditLogger.php     # единственная точка записи журнала
 │   ├── Auth/
-│   │   └── TokenService.php   # issue(), revoke()
+│   │   └── TokenService.php   # issue(), revoke(), revokeAll()
 │   └── Users/
-│       ├── UserService.php      # create() с обязательной ролью, update(), delete()
+│       ├── UserService.php      # create() с обязательной ролью, update(), delete(), setBlocked()
 │       └── UserRoleService.php  # assign(): одна роль, замена текущей
 └── Support/
     ├── Actions/
@@ -195,7 +197,7 @@ POST /api/v1/auth/token
 |---|---|---|
 | GET | `/up` | health-check Laravel (200) |
 | GET | `/` | JSON-заглушка `{name, status, api}` (200) |
-| POST | `/api/v1/auth/token` | выдача Bearer-токена, `throttle:6,1` (201 / 422 / 429) |
+| POST | `/api/v1/auth/token` | выдача Bearer-токена, `throttle:6,1` (201 / 403 / 422 / 429) |
 | DELETE | `/api/v1/auth/token` | отзыв текущего токена, `auth:sanctum` (204 / 401) |
 | GET | `/api/v1/me` | текущий пользователь, `auth:sanctum` (200 / 401) |
 | GET | `/api/v1/users` | список пользователей, поиск `search`, пагинация (200 / 401) |
@@ -204,6 +206,7 @@ POST /api/v1/auth/token
 | PUT | `/api/v1/users/{user}` | обновление данных, без роли (200 / 401 / 404 / 422) |
 | DELETE | `/api/v1/users/{user}` | мягкое удаление (204 / 401 / 404) |
 | PUT | `/api/v1/users/{user}/role` | замена единственной роли, роль `admin` (200 / 401 / 403 / 404 / 422) |
+| PUT | `/api/v1/users/{user}/block` | блокировка/разблокировка `{blocked}`, роль `admin` (200 / 401 / 403 / 404 / 422) |
 | GET | `/api/v1/roles` | список ролей, поиск `search`, пагинация (200 / 401) |
 | POST | `/api/v1/roles` | создание роли (201 / 401 / 422) |
 | GET | `/api/v1/roles/{role}` | одна роль (200 / 401 / 404) |
@@ -259,7 +262,25 @@ POST /api/v1/auth/token
 - Права (`permissions`) в текущем наборе не используются — роли достаточно.
   Granular-права добавляются тем же сидером/через `Permission::findOrCreate()`.
 - Роуты на группы по ролям **пока не разделены**: защита проставляется точечно
-  middleware'ом там, где это требуется бизнес-логикой (сейчас — назначение роли).
+  middleware'ом там, где это требуется бизнес-логикой (сейчас — назначение роли
+  и блокировка пользователя).
+
+## 🚫 Блокировка пользователя
+
+- Состояние хранится в `users.blocked_at` (миграция `add_blocked_at_to_users_table`):
+  `NULL` — активен, заполнено — заблокирован. Отдельного булева флага нет, чтобы
+  состояние и момент блокировки не разъезжались; в API отдаётся `User.blocked`.
+- Меняет только админ: `PUT /api/v1/users/{user}/block` с телом `{blocked: boolean}`,
+  маршрут закрыт middleware `role:admin` (403 для не-админа).
+- Сценарий — `SetUserBlockAction`: `UserService::setBlocked()` пишет/очищает
+  `blocked_at`, при блокировке `TokenService::revokeAll()` отзывает все токены
+  Sanctum (активные сессии завершаются). Разблокировка токены не возвращает —
+  нужен повторный вход.
+- Заблокировать собственную учётную запись нельзя (`SelfBlockException` → 422,
+  поле `blocked`). Вход заблокированного с верным паролем даёт `UserBlockedException`
+  → 403 у `POST /api/v1/auth/token` (проверка после пароля, чтобы не раскрывать
+  существование учётной записи).
+- Действия пишутся в аудит: `user.blocked` / `user.unblocked` с `{from, to}`.
 
 ## 🧾 Аудит действий (audit_logs)
 
@@ -272,8 +293,9 @@ POST /api/v1/auth/token
   данные или сессию, обязан вызвать логгер:
   `app(AuditLogger::class)->log(AuditAction::UserCreated, $user, ['role' => $role])`.
 - Коды действий — enum `App\Support\Audit\AuditAction` (`user.created`,
-  `user.updated`, `user.deleted`, `user.role.assigned`, `user.authenticated`,
-  `user.logout`, `role.created`, `role.updated`, `role.deleted`). Новый код
+  `user.updated`, `user.deleted`, `user.role.assigned`, `user.blocked`,
+  `user.unblocked`, `user.authenticated`, `user.logout`, `role.created`,
+  `role.updated`, `role.deleted`). Новый код
   добавляется в enum, в фильтр `action` контракта и в тесты.
 - `properties` — **белый список** (`from`, `to`, `fields`, `name`, `role`,
   `device_name`); пароли, токены и произвольные поля туда не попадают.

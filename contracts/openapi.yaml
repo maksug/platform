@@ -17,7 +17,7 @@ info:
     - поддерживаются `en` и `ru`; неизвестный язык или отсутствие
       заголовка — английский (`APP_LOCALE` / `APP_FALLBACK_LOCALE`);
     - сообщения, зависящие от языка, отвечают с `Vary: Accept-Language`.
-  version: 0.7.0
+  version: 0.8.0
 
   contact:
     name: Foundation backend team
@@ -76,6 +76,8 @@ paths:
         Проверяет email и пароль и возвращает Bearer-токен Sanctum.
         Неверные учётные данные дают 422 с ошибкой поля `email`,
         а не 401 — чтобы клиент отличал их от отсутствия токена.
+        Заблокированная админом учётная запись не выдаёт токен (403),
+        даже если пароль верный.
         Ограничение: 6 попыток в минуту с одного IP.
       security: []
       requestBody:
@@ -91,6 +93,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
+        '403':
+          description: Учётная запись заблокирована админом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           description: Ошибка валидации или неверные учётные данные
           content:
@@ -380,6 +388,65 @@ paths:
               schema:
                 $ref: '#/components/schemas/ValidationError'
 
+  /api/v1/users/{user}/block:
+    put:
+      operationId: setUserBlocked
+      tags:
+        - users
+      summary: Заблокировать или разблокировать учётную запись
+      description: |
+        Устанавливает состояние блокировки: `blocked: true` — блокировка,
+        `blocked: false` — снятие. Требуется роль `admin`.
+
+        Блокировка завершает активные сессии: все токены Sanctum пользователя
+        отзываются, а вход с верным паролем даёт `403`. Разблокировка старые
+        токены не восстанавливает — нужен повторный вход.
+        Заблокировать собственную учётную запись нельзя (`422`, поле `blocked`).
+        Действие фиксируется в журнале аудита (`user.blocked` / `user.unblocked`).
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserBlockRequest'
+      responses:
+        '200':
+          description: Состояние блокировки изменено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (роль admin не назначена)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: |
+            Поле `blocked` не передано или не является булевым, либо попытка
+            заблокировать собственную учётную запись
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
   /api/v1/roles:
     get:
       operationId: listRoles
@@ -624,6 +691,8 @@ paths:
               - user.updated
               - user.deleted
               - user.role.assigned
+              - user.blocked
+              - user.unblocked
               - user.authenticated
               - user.logout
               - role.created
@@ -716,6 +785,7 @@ components:
         - name
         - email
         - role
+        - blocked
       properties:
         id:
           type: integer
@@ -741,6 +811,12 @@ components:
           description: Единственная роль пользователя (имя из таблицы `roles`)
           examples:
             - admin
+        blocked:
+          type: boolean
+          description: |
+            Учётная запись заблокирована админом: вход запрещён, активные
+            токены отозваны. Снятие блокировки не восстанавливает старые токены.
+          default: false
         created_at:
           type: string
           format: date-time
@@ -1037,6 +1113,19 @@ components:
           description: Роль, которая заменит текущую (у пользователя ровно одна роль)
           examples:
             - admin
+      additionalProperties: false
+
+    UserBlockRequest:
+      type: object
+      required:
+        - blocked
+      properties:
+        blocked:
+          type: boolean
+          description: |
+            `true` — заблокировать учётную запись, `false` — снять блокировку.
+          examples:
+            - true
       additionalProperties: false
 
     AuditLog:

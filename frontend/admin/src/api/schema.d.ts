@@ -39,6 +39,8 @@ export interface paths {
          * @description Проверяет email и пароль и возвращает Bearer-токен Sanctum.
          *     Неверные учётные данные дают 422 с ошибкой поля `email`,
          *     а не 401 — чтобы клиент отличал их от отсутствия токена.
+         *     Заблокированная админом учётная запись не выдаёт токен (403),
+         *     даже если пароль верный.
          *     Ограничение: 6 попыток в минуту с одного IP.
          */
         post: operations["issueToken"];
@@ -151,6 +153,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{user}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Заблокировать или разблокировать учётную запись
+         * @description Устанавливает состояние блокировки: `blocked: true` — блокировка,
+         *     `blocked: false` — снятие. Требуется роль `admin`.
+         *
+         *     Блокировка завершает активные сессии: все токены Sanctum пользователя
+         *     отзываются, а вход с верным паролем даёт `403`. Разблокировка старые
+         *     токены не восстанавливает — нужен повторный вход.
+         *     Заблокировать собственную учётную запись нельзя (`422`, поле `blocked`).
+         *     Действие фиксируется в журнале аудита (`user.blocked` / `user.unblocked`).
+         */
+        put: operations["setUserBlocked"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/roles": {
         parameters: {
             query?: never;
@@ -253,6 +282,12 @@ export interface components {
              * @example admin
              */
             role: string;
+            /**
+             * @description Учётная запись заблокирована админом: вход запрещён, активные
+             *     токены отозваны. Снятие блокировки не восстанавливает старые токены.
+             * @default false
+             */
+            blocked: boolean;
             /** Format: date-time */
             created_at?: string;
             /** Format: date-time */
@@ -317,12 +352,20 @@ export interface components {
             user: components["schemas"]["User"];
         };
         Error: {
-            /** @example Unauthenticated. */
+            /**
+             * @description Текст ошибки на языке запроса (`Accept-Language`).
+             * @example Unauthenticated.
+             */
             message: string;
         };
         ValidationError: {
-            /** @example The given data was invalid. */
+            /**
+             * @description Итоговое сообщение на языке запроса: первая ошибка валидации
+             *     с счётчиком остальных (`(and N more errors)`).
+             * @example The given data was invalid.
+             */
             message: string;
+            /** @description Ошибки по полям на языке запроса (`Accept-Language`). */
             errors: {
                 [key: string]: string[];
             };
@@ -375,6 +418,13 @@ export interface components {
              * @example admin
              */
             role: string;
+        };
+        UserBlockRequest: {
+            /**
+             * @description `true` — заблокировать учётную запись, `false` — снять блокировку.
+             * @example true
+             */
+            blocked: boolean;
         };
         AuditLog: {
             /** Format: int64 */
@@ -501,6 +551,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Учётная запись заблокирована админом */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Ошибка валидации или неверные учётные данные */
@@ -852,6 +911,69 @@ export interface operations {
             };
         };
     };
+    setUserBlocked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID пользователя */
+                user: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Состояние блокировки изменено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserEnvelope"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (роль admin не назначена) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Пользователь не найден */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Поле `blocked` не передано или не является булевым */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
     listRoles: {
         parameters: {
             query?: {
@@ -1099,7 +1221,7 @@ export interface operations {
                 /** @description ID объекта действия (требует `subject`) */
                 subject_id?: number;
                 /** @description Код действия */
-                action?: "user.created" | "user.updated" | "user.deleted" | "user.role.assigned" | "user.authenticated" | "user.logout" | "role.created" | "role.updated" | "role.deleted";
+                action?: "user.created" | "user.updated" | "user.deleted" | "user.role.assigned" | "user.blocked" | "user.unblocked" | "user.authenticated" | "user.logout" | "role.created" | "role.updated" | "role.deleted";
                 /** @description Начало периода по occurred_at (включительно) */
                 from?: string;
                 /** @description Конец периода по occurred_at (включительно) */

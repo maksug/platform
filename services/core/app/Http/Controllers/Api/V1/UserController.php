@@ -6,10 +6,12 @@ use App\Actions\Users\AssignRoleAction;
 use App\Actions\Users\CreateUserAction;
 use App\Actions\Users\DeleteUserAction;
 use App\Actions\Users\ListUsersAction;
+use App\Actions\Users\SetUserBlockAction;
 use App\Actions\Users\UpdateUserAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Users\AssignRoleRequest;
 use App\Http\Requests\Users\IndexUsersRequest;
+use App\Http\Requests\Users\SetUserBlockRequest;
 use App\Http\Requests\Users\StoreUserRequest;
 use App\Http\Requests\Users\UpdateUserRequest;
 use App\Http\Resources\UserResource;
@@ -74,5 +76,17 @@ class UserController extends Controller
     public function assignRole(AssignRoleRequest $request, User $user, AssignRoleAction $action): UserResource
     {
         return new UserResource($action->handle($user, $request->validated()));
+    }
+
+    /**
+     * PUT /api/v1/users/{user}/block — заблокировать или разблокировать
+     * учётную запись. Доступ ограничен middleware маршрута (`role:admin`).
+     */
+    public function block(SetUserBlockRequest $request, User $user, SetUserBlockAction $action): UserResource
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        return new UserResource($action->handle($actor, $user, $request->boolean('blocked')));
     }
 }

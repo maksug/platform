@@ -25,7 +25,7 @@ it('returns paginated users', function () {
         ->assertOk()
         ->assertJsonCount(6, 'data')
         ->assertJsonStructure([
-            'data' => [['id', 'name', 'email', 'email_verified_at', 'role', 'created_at', 'updated_at']],
+            'data' => [['id', 'name', 'email', 'email_verified_at', 'role', 'blocked', 'created_at', 'updated_at']],
             'links',
             'meta' => ['current_page', 'per_page', 'total'],
         ])

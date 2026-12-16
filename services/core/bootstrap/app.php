@@ -2,6 +2,8 @@
 
 use App\Exceptions\InvalidCredentialsException;
 use App\Exceptions\RoleInUseException;
+use App\Exceptions\SelfBlockException;
+use App\Exceptions\UserBlockedException;
 use App\Exceptions\UserRoleRequiredException;
 use App\Http\Middleware\RequestId;
 use App\Http\Middleware\SetLocale;
@@ -84,6 +86,21 @@ return Application::configure(basePath: dirname(__DIR__))
         // Удаление роли, назначенной пользователям, оставило бы их без роли.
         $exceptions->render(function (RoleInUseException $e, Request $request) {
             return response()->json(['message' => __($e->translationKey())], 409);
+        });
+
+        // Самоблокировка лишила бы админа доступа: ошибка запроса, а не сервера.
+        $exceptions->render(function (SelfBlockException $e, Request $request) {
+            $message = __($e->translationKey());
+
+            return response()->json([
+                'message' => $message,
+                'errors' => ['blocked' => [$message]],
+            ], 422);
+        });
+
+        // Заблокированная учётка не проходит вход даже с верным паролем.
+        $exceptions->render(function (UserBlockedException $e, Request $request) {
+            return response()->json(['message' => __($e->translationKey())], 403);
         });
 
         // 401 и 403 приходят от фреймворка и spatie на английском: отдаём

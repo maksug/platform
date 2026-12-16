@@ -25,6 +25,8 @@ class UserResource extends JsonResource
             'email_verified_at' => $this->toIso8601($user->email_verified_at),
             // Одна роль на пользователя: имя единственной записи из model_has_roles.
             'role' => $this->roleName($user),
+            // Блокировка наложена админом: вход запрещён, сессии отозваны.
+            'blocked' => $user->isBlocked(),
             'created_at' => $this->toIso8601($user->created_at),
             'updated_at' => $this->toIso8601($user->updated_at),
         ];

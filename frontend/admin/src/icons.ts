@@ -17,6 +17,7 @@ export {
   mdiEyeOff,
   mdiFilterVariant,
   mdiHistory,
+  mdiLockOpenOutline,
   mdiLockOutline,
   mdiLogout,
   mdiMagnify,

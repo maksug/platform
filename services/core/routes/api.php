@@ -35,6 +35,11 @@ Route::prefix('v1')->group(function (): void {
         Route::put('/users/{user}/role', [UserController::class, 'assignRole'])
             ->name('api.v1.users.role.update');
 
+        // Блокировка / разблокировка учётной записи: только админ.
+        Route::middleware('role:admin')
+            ->put('/users/{user}/block', [UserController::class, 'block'])
+            ->name('api.v1.users.block.update');
+
         Route::apiResource('/roles', RoleController::class)->except(['edit', 'create']);
 
         // Журнал действий: только чтение и только для админа.

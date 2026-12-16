@@ -51,4 +51,19 @@ class UserService
     {
         $user->delete();
     }
+
+    /**
+     * Блокирует или разблокирует учётную запись.
+     *
+     * Состояние — одно поле `blocked_at`: блокировка ставит момент времени,
+     * разблокировка очищает его. Отдельного флага нет, чтобы состояние и
+     * момент блокировки не разъезжались.
+     */
+    public function setBlocked(User $user, bool $blocked): User
+    {
+        $user->blocked_at = $blocked ? now() : null;
+        $user->save();
+
+        return $user;
+    }
 }

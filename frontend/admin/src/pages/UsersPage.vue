@@ -5,13 +5,16 @@ import type { DataTableHeader } from 'vuetify'
 import { ApiError } from '@/api/http'
 import type { Role, User } from '@/api/types'
 import { assignUserRole, fetchRoles } from '@/api/roles'
-import { createUser, deleteUser, fetchUsers, updateUser } from '@/api/users'
+import { createUser, deleteUser, fetchUsers, setUserBlocked, updateUser } from '@/api/users'
+import { useAuthStore } from '@/stores/auth'
 import {
     mdiAlertCircleOutline,
     mdiCheckCircleOutline,
     mdiChevronLeft,
     mdiChevronRight,
     mdiDeleteOutline,
+    mdiLockOpenOutline,
+    mdiLockOutline,
     mdiMagnify,
     mdiPencilOutline,
     mdiPlus,
@@ -36,9 +39,10 @@ const headers: DataTableHeader[] = [
     { title: 'Имя', key: 'name' },
     { title: 'Email', key: 'email' },
     { title: 'Роль', key: 'role', sortable: false, width: 180 },
+    { title: 'Статус', key: 'blocked', sortable: false, width: 130 },
     { title: 'Подтверждён', key: 'email_verified_at', sortable: false, width: 100 },
     { title: 'Создан', key: 'created_at', sortable: false, width: 120 },
-    { title: '', key: 'actions', sortable: false, align: 'end', width: 120 },
+    { title: '', key: 'actions', sortable: false, align: 'end', width: 160 },
 ]
 
 const rangeLabel = computed(() => {
@@ -261,6 +265,44 @@ async function confirmDelete(): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------
+ * Блокировка / разблокировка (только админ)
+ * ---------------------------------------------------------------------- */
+
+const blockTarget = ref<User | null>(null)
+const blocking = ref(false)
+
+/** Себя заблокировать нельзя — сервер ответит 422, но кнопку лучше скрыть. */
+const auth = useAuthStore()
+const currentUserId = computed(() => auth.user?.id ?? null)
+
+function askBlock(user: User): void {
+    blockTarget.value = user
+}
+
+async function confirmBlock(): Promise<void> {
+    const target = blockTarget.value
+    if (target === null || blocking.value) {
+        return
+    }
+
+    blocking.value = true
+
+    try {
+        const updated = await setUserBlocked(target.id, { blocked: !target.blocked })
+
+        users.value = users.value.map((item) => (item.id === updated.id ? updated : item))
+        blockTarget.value = null
+        notify(updated.blocked ? 'Пользователь заблокирован' : 'Блокировка снята')
+    } catch (catched) {
+        error.value =
+            catched instanceof ApiError ? catched.message : 'Не удалось изменить блокировку'
+        blockTarget.value = null
+    } finally {
+        blocking.value = false
+    }
+}
+
+/* -------------------------------------------------------------------------
  * Уведомления
  * ---------------------------------------------------------------------- */
 
@@ -345,11 +387,31 @@ function notify(text: string): void {
                 <span v-else class="text-caption text-medium-emphasis">—</span>
             </template>
 
+            <template #item.blocked="{ item }">
+                <v-chip
+                    size="small"
+                    variant="tonal"
+                    :color="item.blocked ? 'error' : 'success'"
+                    :prepend-icon="item.blocked ? mdiLockOutline : mdiCheckCircleOutline"
+                >
+                    {{ item.blocked ? 'Заблокирован' : 'Активен' }}
+                </v-chip>
+            </template>
+
             <template #item.created_at="{ item }">
                 {{ formatDate(item.created_at) }}
             </template>
 
             <template #item.actions="{ item }">
+                <v-btn
+                    :icon="item.blocked ? mdiLockOpenOutline : mdiLockOutline"
+                    size="small"
+                    variant="text"
+                    :color="item.blocked ? 'success' : 'warning'"
+                    :aria-label="item.blocked ? 'Разблокировать' : 'Заблокировать'"
+                    :disabled="item.id === currentUserId"
+                    @click="askBlock(item)"
+                />
                 <v-btn
                     :icon="mdiPencilOutline"
                     size="small"
@@ -484,6 +546,39 @@ function notify(text: string): void {
                     </v-btn>
                     <v-btn color="error" :loading="deleting" @click="confirmDelete">
                         Удалить
+                    </v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+
+        <v-dialog
+            :model-value="blockTarget !== null"
+            max-width="420"
+            @update:model-value="blockTarget = null"
+        >
+            <v-card :title="blockTarget?.blocked ? 'Снять блокировку?' : 'Заблокировать пользователя?'">
+                <v-card-text>
+                    <template v-if="blockTarget?.blocked">
+                        {{ blockTarget?.name }} ({{ blockTarget?.email }}) снова сможет войти.
+                        Отозванные токены не восстанавливаются — нужен повторный вход.
+                    </template>
+                    <template v-else>
+                        {{ blockTarget?.name }} ({{ blockTarget?.email }}) не сможет войти,
+                        а все его активные сессии и токены будут отозваны.
+                    </template>
+                </v-card-text>
+
+                <v-card-actions>
+                    <v-spacer />
+                    <v-btn variant="text" :disabled="blocking" @click="blockTarget = null">
+                        Отмена
+                    </v-btn>
+                    <v-btn
+                        :color="blockTarget?.blocked ? 'success' : 'warning'"
+                        :loading="blocking"
+                        @click="confirmBlock"
+                    >
+                        {{ blockTarget?.blocked ? 'Разблокировать' : 'Заблокировать' }}
                     </v-btn>
                 </v-card-actions>
             </v-card>
