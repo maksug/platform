@@ -94,7 +94,7 @@ Dev commands:
   frontend          Поднять dev-серверы фронтендов (профиль frontend)
   down              Остановить и удалить контейнеры
   ps                Состояние сервисов
-  logs              Логи (по умолчанию все, можно: logs core)
+  logs              Логи (последние 200 строк, можно: logs core; весь хвост: logs --tail=all core)
   sh                Зайти в shell контейнера core
   artisan           php artisan ...
   composer          composer ...
@@ -122,7 +122,13 @@ Dev commands:
     }
     "down"    { Invoke-Compose @("down") }
     "ps"      { Invoke-Compose @("ps") }
-    "logs"    { if ($Rest) { Invoke-Compose (@("logs", "-f") + $Rest) } else { Invoke-Compose @("logs", "-f") } }
+    "logs"    {
+        # Полный лог сервиса — тысячи строк, агенту они бесполезны.
+        # По умолчанию отдаём только хвост; весь хвост: .\dev.ps1 logs --tail=all core
+        $logArgs = @("logs", "-f")
+        if (-not ($Rest -match '^--tail')) { $logArgs += "--tail=200" }
+        Invoke-Compose ($logArgs + $Rest)
+    }
     "sh"      { Invoke-Compose @("exec", "core", "sh") }
     "artisan" { Invoke-Compose (@("exec", "core", "php", "artisan") + $Rest) }
     "composer" { Invoke-Compose (@("exec", "core", "composer") + $Rest) }
