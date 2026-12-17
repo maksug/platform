@@ -107,6 +107,16 @@ final class AuditLogger
                 continue;
             }
 
+            if (is_array($value)) {
+                // from/to могут быть списками строк (например, права роли):
+                // сохраняем только плоский список строк, вложенность отбрасываем.
+                $clean[$key] = array_is_list($value)
+                    ? array_map('strval', $value)
+                    : [];
+
+                continue;
+            }
+
             if ($value === null || is_scalar($value)) {
                 $clean[$key] = $value;
             }

@@ -40,6 +40,7 @@
                             "enum": [
                                 "user",
                                 "role",
+                                "menu_item",
                                 null
                             ]
                         }
@@ -382,9 +383,242 @@
                 }
             }
         },
+        "/v1/menu": {
+            "get": {
+                "operationId": "v1.menu.show",
+                "description": "\u041c\u0430\u0440\u0448\u0440\u0443\u0442 \u043f\u0443\u0431\u043b\u0438\u0447\u043d\u044b\u0439: \u043c\u0430\u0440\u0448\u0440\u0443\u0442 \u0431\u0435\u0437 `auth:sanctum`. \u0415\u0441\u043b\u0438 Bearer-\u0442\u043e\u043a\u0435\u043d\n\u043f\u0435\u0440\u0435\u0434\u0430\u043d \u0438 \u0432\u0430\u043b\u0438\u0434\u0435\u043d, \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c \u0440\u0435\u0437\u043e\u043b\u0432\u0438\u0442\u0441\u044f \u0438 \u043c\u0435\u043d\u044e \u0444\u0438\u043b\u044c\u0442\u0440\u0443\u0435\u0442\u0441\u044f \u043f\u043e\n\u0435\u0433\u043e \u043f\u0440\u0430\u0432\u0430\u043c; \u0431\u0435\u0437 \u0442\u043e\u043a\u0435\u043d\u0430 \u043e\u0442\u0434\u0430\u044e\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u043f\u0443\u043d\u043a\u0442\u044b `requires_auth = false`.",
+                "summary": "GET /api/v1/menu \u2014 \u0434\u0435\u0440\u0435\u0432\u043e \u043c\u0435\u043d\u044e",
+                "tags": [
+                    "Menu"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Array of `MenuNodeResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/MenuNodeResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/menu-items": {
+            "get": {
+                "operationId": "v1.menu-items.index",
+                "summary": "GET /api/v1/menu-items \u2014 \u0441\u043f\u0438\u0441\u043e\u043a \u043f\u0443\u043d\u043a\u0442\u043e\u0432 \u043c\u0435\u043d\u044e \u0434\u043b\u044f \u0440\u0435\u0434\u0430\u043a\u0442\u043e\u0440\u0430",
+                "tags": [
+                    "MenuItem"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Array of `MenuItemResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/MenuItemResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "v1.menu-items.store",
+                "summary": "POST /api/v1/menu-items \u2014 \u0441\u043e\u0437\u0434\u0430\u0442\u044c \u043f\u0443\u043d\u043a\u0442 \u043c\u0435\u043d\u044e",
+                "tags": [
+                    "MenuItem"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreMenuItemRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`MenuItemResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MenuItemResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/v1/menu-items/{menuItem}": {
+            "put": {
+                "operationId": "v1.menu-items.update",
+                "summary": "PUT /api/v1/menu-items/{menuItem} \u2014 \u043e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u043f\u0443\u043d\u043a\u0442 \u043c\u0435\u043d\u044e",
+                "tags": [
+                    "MenuItem"
+                ],
+                "parameters": [
+                    {
+                        "name": "menuItem",
+                        "in": "path",
+                        "required": true,
+                        "description": "The menu item ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateMenuItemRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`MenuItemResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MenuItemResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "v1.menu-items.destroy",
+                "summary": "DELETE /api/v1/menu-items/{menuItem} \u2014 \u0443\u0434\u0430\u043b\u0438\u0442\u044c \u043f\u0443\u043d\u043a\u0442 \u043c\u0435\u043d\u044e (soft delete)",
+                "tags": [
+                    "MenuItem"
+                ],
+                "parameters": [
+                    {
+                        "name": "menuItem",
+                        "in": "path",
+                        "required": true,
+                        "description": "The menu item ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/permissions": {
+            "get": {
+                "operationId": "v1.permissions.index",
+                "summary": "GET /api/v1/permissions \u2014 \u043a\u0430\u0442\u0430\u043b\u043e\u0433 \u043f\u0440\u0430\u0432 \u0434\u043e\u0441\u0442\u0443\u043f\u0430",
+                "tags": [
+                    "Permission"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Array of `PermissionResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PermissionResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/v1/roles": {
             "get": {
-                "operationId": "roles.index",
+                "operationId": "v1.roles.index",
                 "summary": "GET /api/v1/roles \u2014 \u0441\u043f\u0438\u0441\u043e\u043a \u0440\u043e\u043b\u0435\u0439",
                 "tags": [
                     "Role"
@@ -535,7 +769,7 @@
                 }
             },
             "post": {
-                "operationId": "roles.store",
+                "operationId": "v1.roles.store",
                 "summary": "POST /api/v1/roles \u2014 \u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0440\u043e\u043b\u044c",
                 "tags": [
                     "Role"
@@ -574,16 +808,13 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
                     }
                 }
             }
         },
         "/v1/roles/{role}": {
             "get": {
-                "operationId": "roles.show",
+                "operationId": "v1.roles.show",
                 "summary": "GET /api/v1/roles/{role} \u2014 \u043e\u0434\u043d\u0430 \u0440\u043e\u043b\u044c",
                 "tags": [
                     "Role"
@@ -627,7 +858,7 @@
                 }
             },
             "put": {
-                "operationId": "roles.update",
+                "operationId": "v1.roles.update",
                 "summary": "PUT /api/v1/roles/{role} \u2014 \u043e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u0440\u043e\u043b\u044c",
                 "tags": [
                     "Role"
@@ -680,14 +911,11 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
                     }
                 }
             },
             "delete": {
-                "operationId": "roles.destroy",
+                "operationId": "v1.roles.destroy",
                 "summary": "DELETE /api/v1/roles/{role} \u2014 \u0443\u0434\u0430\u043b\u0438\u0442\u044c \u0440\u043e\u043b\u044c (soft delete)",
                 "tags": [
                     "Role"
@@ -716,9 +944,114 @@
                 }
             }
         },
+        "/v1/roles/{role}/permissions": {
+            "get": {
+                "operationId": "v1.roles.permissions.show",
+                "summary": "GET /api/v1/roles/{role}/permissions \u2014 \u043d\u0430\u0431\u043e\u0440 \u043f\u0440\u0430\u0432 \u0440\u043e\u043b\u0438",
+                "tags": [
+                    "Role"
+                ],
+                "parameters": [
+                    {
+                        "name": "role",
+                        "in": "path",
+                        "required": true,
+                        "description": "The role ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {}
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "v1.roles.permissions.update",
+                "summary": "PUT /api/v1/roles/{role}/permissions \u2014 \u0437\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u043d\u0430\u0431\u043e\u0440 \u043f\u0440\u0430\u0432 \u0440\u043e\u043b\u0438",
+                "tags": [
+                    "Role"
+                ],
+                "parameters": [
+                    {
+                        "name": "role",
+                        "in": "path",
+                        "required": true,
+                        "description": "The role ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateRolePermissionsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {}
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/v1/users": {
             "get": {
-                "operationId": "users.index",
+                "operationId": "v1.users.index",
                 "summary": "GET /api/v1/users \u2014 \u0441\u043f\u0438\u0441\u043e\u043a \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0435\u0439",
                 "tags": [
                     "User"
@@ -908,7 +1241,7 @@
                 }
             },
             "post": {
-                "operationId": "users.store",
+                "operationId": "v1.users.store",
                 "summary": "POST /api/v1/users \u2014 \u0441\u043e\u0437\u0434\u0430\u043d\u0438\u0435 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f",
                 "tags": [
                     "User"
@@ -953,7 +1286,7 @@
         },
         "/v1/users/{user}": {
             "get": {
-                "operationId": "users.show",
+                "operationId": "v1.users.show",
                 "summary": "GET /api/v1/users/{user} \u2014 \u043e\u0434\u0438\u043d \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c",
                 "tags": [
                     "User"
@@ -997,7 +1330,7 @@
                 }
             },
             "put": {
-                "operationId": "users.update",
+                "operationId": "v1.users.update",
                 "summary": "PUT /api/v1/users/{user} \u2014 \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f",
                 "tags": [
                     "User"
@@ -1053,7 +1386,7 @@
                 }
             },
             "delete": {
-                "operationId": "users.destroy",
+                "operationId": "v1.users.destroy",
                 "summary": "DELETE /api/v1/users/{user} \u2014 \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u0435 (soft delete)",
                 "tags": [
                     "User"
@@ -1137,9 +1470,6 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
                     }
                 }
             }
@@ -1233,7 +1563,11 @@
                     "user.logout",
                     "role.created",
                     "role.updated",
-                    "role.deleted"
+                    "role.deleted",
+                    "role.permissions.updated",
+                    "menu_item.created",
+                    "menu_item.updated",
+                    "menu_item.deleted"
                 ],
                 "title": "AuditAction"
             },
@@ -1357,6 +1691,118 @@
                 ],
                 "title": "IssueTokenRequest"
             },
+            "MenuItemResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "parent_id": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "icon": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "route_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sort_order": {
+                        "type": "integer"
+                    },
+                    "permission": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "requires_auth": {
+                        "type": "boolean"
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "updated_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "parent_id",
+                    "label",
+                    "icon",
+                    "route_name",
+                    "url",
+                    "sort_order",
+                    "permission",
+                    "requires_auth",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "MenuItemResource"
+            },
+            "MenuNodeResource": {
+                "type": "object",
+                "additionalProperties": {},
+                "title": "MenuNodeResource"
+            },
+            "PermissionResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "guard_name": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "updated_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "guard_name",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "PermissionResource"
+            },
             "RoleResource": {
                 "type": "object",
                 "properties": {
@@ -1405,6 +1851,77 @@
                 ],
                 "title": "SetUserBlockRequest"
             },
+            "StoreMenuItemRequest": {
+                "type": "object",
+                "description": "\u0421\u043e\u0437\u0434\u0430\u043d\u0438\u0435 \u043f\u0443\u043d\u043a\u0442\u0430 \u043c\u0435\u043d\u044e. \u0420\u043e\u0432\u043d\u043e \u043e\u0434\u043d\u043e \u0438\u0437 route_name / url (\u043e\u0431\u0430 null \u2014\n\u0433\u0440\u0443\u043f\u043f\u0430-\u0440\u0430\u0437\u0434\u0435\u043b\u0438\u0442\u0435\u043b\u044c); parent_id \u043e\u0431\u044f\u0437\u0430\u0442\u0435\u043b\u0435\u043d \u0431\u044b\u0442\u044c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u043c \u043f\u0443\u043d\u043a\u0442\u043e\u043c.",
+                "properties": {
+                    "parent_id": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1
+                    },
+                    "label": {
+                        "type": "string",
+                        "maxLength": 100
+                    },
+                    "icon": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 100
+                    },
+                    "route_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 100
+                    },
+                    "url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 2048
+                    },
+                    "sort_order": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0
+                    },
+                    "permission": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "users.view",
+                            "users.create",
+                            "users.update",
+                            "users.delete",
+                            "users.block",
+                            "roles.view",
+                            "roles.manage",
+                            "audit.view",
+                            "menu.manage",
+                            null
+                        ]
+                    },
+                    "requires_auth": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "label"
+                ],
+                "title": "StoreMenuItemRequest"
+            },
             "StoreRoleRequest": {
                 "type": "object",
                 "properties": {
@@ -1446,6 +1963,102 @@
                     "role"
                 ],
                 "title": "StoreUserRequest"
+            },
+            "UpdateMenuItemRequest": {
+                "type": "object",
+                "description": "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u043f\u0443\u043d\u043a\u0442\u0430 \u043c\u0435\u043d\u044e: \u0447\u0430\u0441\u0442\u0438\u0447\u043d\u043e\u0435 (PUT \u0441 \u0442\u043e\u043b\u044c\u043a\u043e \u043c\u0435\u043d\u044f\u0435\u043c\u044b\u043c\u0438 \u043f\u043e\u043b\u044f\u043c\u0438).",
+                "properties": {
+                    "parent_id": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1
+                    },
+                    "label": {
+                        "type": "string",
+                        "maxLength": 100
+                    },
+                    "icon": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 100
+                    },
+                    "route_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 100
+                    },
+                    "url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 2048
+                    },
+                    "sort_order": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0
+                    },
+                    "permission": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "users.view",
+                            "users.create",
+                            "users.update",
+                            "users.delete",
+                            "users.block",
+                            "roles.view",
+                            "roles.manage",
+                            "audit.view",
+                            "menu.manage",
+                            null
+                        ]
+                    },
+                    "requires_auth": {
+                        "type": "boolean"
+                    }
+                },
+                "title": "UpdateMenuItemRequest"
+            },
+            "UpdateRolePermissionsRequest": {
+                "type": "object",
+                "description": "\u0417\u0430\u043c\u0435\u043d\u0430 \u043d\u0430\u0431\u043e\u0440\u0430 \u043f\u0440\u0430\u0432 \u0440\u043e\u043b\u0438. \u041f\u0443\u0441\u0442\u043e\u0439 \u043c\u0430\u0441\u0441\u0438\u0432 \u2014 \u0441\u043d\u044f\u0442\u044c \u0432\u0441\u0435 \u043f\u0440\u0430\u0432\u0430.",
+                "properties": {
+                    "permissions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "users.view",
+                                "users.create",
+                                "users.update",
+                                "users.delete",
+                                "users.block",
+                                "roles.view",
+                                "roles.manage",
+                                "audit.view",
+                                "menu.manage"
+                            ]
+                        },
+                        "uniqueItems": true
+                    }
+                },
+                "required": [
+                    "permissions"
+                ],
+                "title": "UpdateRolePermissionsRequest"
             },
             "UpdateRoleRequest": {
                 "type": "object",
@@ -1507,6 +2120,11 @@
                         ],
                         "description": "\u041e\u0434\u043d\u0430 \u0440\u043e\u043b\u044c \u043d\u0430 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f: \u0438\u043c\u044f \u0435\u0434\u0438\u043d\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0439 \u0437\u0430\u043f\u0438\u0441\u0438 \u0438\u0437 model_has_roles."
                     },
+                    "permissions": {
+                        "type": "array",
+                        "description": "\u041f\u0440\u0430\u0432\u0430 \u0438\u0437 \u0440\u043e\u043b\u0438 (spatie): \u043f\u043e \u043d\u0438\u043c \u0444\u0440\u043e\u043d\u0442 \u0441\u0442\u0440\u043e\u0438\u0442 \u043c\u0435\u043d\u044e \u0438 \u0441\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u043a\u043d\u043e\u043f\u043a\u0438.",
+                        "items": {}
+                    },
                     "blocked": {
                         "type": "boolean",
                         "description": "\u0411\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u043a\u0430 \u043d\u0430\u043b\u043e\u0436\u0435\u043d\u0430 \u0430\u0434\u043c\u0438\u043d\u043e\u043c: \u0432\u0445\u043e\u0434 \u0437\u0430\u043f\u0440\u0435\u0449\u0451\u043d, \u0441\u0435\u0441\u0441\u0438\u0438 \u043e\u0442\u043e\u0437\u0432\u0430\u043d\u044b."
@@ -1530,6 +2148,7 @@
                     "email",
                     "email_verified_at",
                     "role",
+                    "permissions",
                     "blocked",
                     "created_at",
                     "updated_at"
@@ -1589,25 +2208,6 @@
             },
             "ModelNotFoundException": {
                 "description": "Not found",
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "message": {
-                                    "type": "string",
-                                    "description": "Error overview."
-                                }
-                            },
-                            "required": [
-                                "message"
-                            ]
-                        }
-                    }
-                }
-            },
-            "AuthorizationException": {
-                "description": "Authorization error",
                 "content": {
                     "application/json": {
                         "schema": {

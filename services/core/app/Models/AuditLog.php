@@ -59,6 +59,7 @@ class AuditLog extends Model
     public const SUBJECT_TYPES = [
         'user' => User::class,
         'role' => Role::class,
+        'menu_item' => MenuItem::class,
     ];
 
     /**

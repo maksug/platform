@@ -143,7 +143,7 @@ export interface paths {
          * @description Заменяет роль пользователя на переданную: у пользователя ровно одна
          *     роль, поэтому новая роль вытесняет текущую. Снять роль, не назначив
          *     новую, нельзя.
-         *     Требуется роль `admin`.
+         *     Требуется право `roles.manage`.
          */
         put: operations["assignUserRole"];
         post?: never;
@@ -164,7 +164,7 @@ export interface paths {
         /**
          * Заблокировать или разблокировать учётную запись
          * @description Устанавливает состояние блокировки: `blocked: true` — блокировка,
-         *     `blocked: false` — снятие. Требуется роль `admin`.
+         *     `blocked: false` — снятие. Требуется право `users.block`.
          *
          *     Блокировка завершает активные сессии: все токены Sanctum пользователя
          *     отзываются, а вход с верным паролем даёт `403`. Разблокировка старые
@@ -243,7 +243,7 @@ export interface paths {
         };
         /**
          * Журнал действий пользователей
-         * @description Только чтение. Доступен роли `admin`.
+         * @description Только чтение. Требует право `audit.view`.
          *     Записи журнала неизменяемы и не удаляются; отдаются от новых к старым.
          *
          *     Фильтры комбинируются (AND): `causer_id`, `subject` + `subject_id`,
@@ -253,6 +253,133 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Каталог прав доступа
+         * @description Возвращает каталог прав из enum `App\Support\Auth\Permission`,
+         *     отсортированный по имени. Требует право `roles.view`.
+         */
+        get: operations["listPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{role}/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Права роли
+         * @description Возвращает имена прав, назначенных роли, отсортированные по имени.
+         */
+        get: operations["getRolePermissions"];
+        /**
+         * Заменить права роли
+         * @description Заменяет набор прав роли целиком (`sync`). Пустой массив снимает
+         *     все права. Каждое право должно быть из каталога `PermissionName`.
+         *     После изменения сбрасывается кэш прав spatie. Требует право
+         *     `roles.manage`. Изменение пишется в аудит (`role.permissions.updated`).
+         */
+        put: operations["updateRolePermissions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Дерево меню
+         * @description Публичный маршрут: Bearer-токен необязателен.
+         *     Без токена возвращаются только пункты с `requires_auth = false`.
+         *     С валидным токеном — публичные пункты плюс пункты без права
+         *     (`permission = null`) и пункты, на которые у пользователя есть право.
+         *     Ветка скрывается целиком, если родитель недоступен; пустые группы
+         *     (без ссылки и видимых детей) не отдаются.
+         */
+        get: operations["getMenu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menu-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список пунктов меню
+         * @description Плоский список всех пунктов (включая скрытые от анонима) для
+         *     редактора меню. Требует право `menu.manage`.
+         */
+        get: operations["listMenuItems"];
+        put?: never;
+        /**
+         * Создать пункт меню
+         * @description Создаёт пункт меню. `parent_id` — существующий пункт (дерево);
+         *     `route_name` и `url` взаимоисключающие, оба null — группа.
+         *     Требует право `menu.manage`. Пишется в аудит (`menu_item.created`).
+         */
+        post: operations["createMenuItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/menu-items/{menuItem}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Обновить пункт меню
+         * @description Частичное обновление: передаются только меняемые поля. Смена
+         *     `parent_id` на собственного потомка запрещена (`422`, поле `parent_id`).
+         *     Требует право `menu.manage`. Пишется в аудит (`menu_item.updated`).
+         */
+        put: operations["updateMenuItem"];
+        post?: never;
+        /**
+         * Удалить пункт меню (soft delete)
+         * @description Мягко удаляет пункт. Пункт с дочерними удалить нельзя (`409`).
+         *     Требует право `menu.manage`. Пишется в аудит (`menu_item.deleted`).
+         */
+        delete: operations["deleteMenuItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -282,6 +409,15 @@ export interface components {
              * @example admin
              */
             role: string;
+            /**
+             * @description Права пользователя (из его единственной роли), отсортированы
+             *     по имени. По ним фронт скрывает пункты меню и кнопки действий.
+             * @example [
+             *       "audit.view",
+             *       "users.view"
+             *     ]
+             */
+            permissions: components["schemas"]["PermissionName"][];
             /**
              * @description Учётная запись заблокирована админом: вход запрещён, активные
              *     токены отозваны. Снятие блокировки не восстанавливает старые токены.
@@ -426,6 +562,111 @@ export interface components {
              */
             blocked: boolean;
         };
+        /**
+         * @description Имя права из каталога `App\Support\Auth\Permission`
+         * @enum {string}
+         */
+        PermissionName: "users.view" | "users.create" | "users.update" | "users.delete" | "users.block" | "roles.view" | "roles.manage" | "audit.view" | "menu.manage";
+        Permission: {
+            /**
+             * Format: int64
+             * @example 1
+             */
+            id: number;
+            name: components["schemas"]["PermissionName"];
+            /** @example web */
+            guard_name: string;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        PermissionListResponse: {
+            data: components["schemas"]["Permission"][];
+        };
+        RolePermissionsRequest: {
+            /** @description Полный новый набор прав роли (пустой массив — снять все права) */
+            permissions: components["schemas"]["PermissionName"][];
+        };
+        RolePermissionsResponse: {
+            /** @description Имена прав роли, отсортированы по имени */
+            data: components["schemas"]["PermissionName"][];
+        };
+        MenuNode: {
+            /** Format: int64 */
+            id: number;
+            label: string;
+            /** @description Имя иконки (whitelist на фронте) */
+            icon: string | null;
+            /** @description Имя маршрута SPA */
+            route_name: string | null;
+            /** @description Внешний URL */
+            url: string | null;
+            /** @description Право, необходимое для показа пункта (null — без права) */
+            permission: components["schemas"]["PermissionName"] | null;
+            /** @description false — пункт виден анониму */
+            requires_auth: boolean;
+            children: components["schemas"]["MenuNode"][];
+        };
+        MenuNodeListResponse: {
+            data: components["schemas"]["MenuNode"][];
+        };
+        MenuItem: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            parent_id: number | null;
+            label: string;
+            icon: string | null;
+            route_name: string | null;
+            url: string | null;
+            sort_order: number;
+            permission: components["schemas"]["PermissionName"] | null;
+            requires_auth: boolean;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        MenuItemEnvelope: {
+            data: components["schemas"]["MenuItem"];
+        };
+        MenuItemListResponse: {
+            data: components["schemas"]["MenuItem"][];
+        };
+        MenuItemCreateRequest: {
+            /**
+             * Format: int64
+             * @description Родительский пункт (null — корневой)
+             */
+            parent_id?: number | null;
+            label: string;
+            icon?: string | null;
+            /** @description Имя маршрута SPA; взаимоисключающе с `url` */
+            route_name?: string | null;
+            /**
+             * Format: uri
+             * @description Внешний URL; взаимоисключающе с `route_name`
+             */
+            url?: string | null;
+            sort_order?: number | null;
+            permission?: components["schemas"]["PermissionName"] | null;
+            /** @default true */
+            requires_auth: boolean;
+        };
+        /** @description Частичное обновление пункта меню — передаются только меняемые поля */
+        MenuItemUpdateRequest: {
+            /** Format: int64 */
+            parent_id?: number | null;
+            label?: string;
+            icon?: string | null;
+            route_name?: string | null;
+            /** Format: uri */
+            url?: string | null;
+            sort_order?: number | null;
+            permission?: components["schemas"]["PermissionName"] | null;
+            requires_auth?: boolean;
+        };
         AuditLog: {
             /** Format: int64 */
             id: number;
@@ -504,6 +745,8 @@ export interface components {
         UserId: number;
         /** @description ID роли */
         RoleId: number;
+        /** @description ID пункта меню */
+        MenuItemId: number;
     };
     requestBodies: never;
     headers: never;
@@ -670,6 +913,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Недостаточно прав (нет права users.view) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     createUser: {
@@ -696,6 +948,15 @@ export interface operations {
             };
             /** @description Токен отсутствует или недействителен */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права users.create) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -744,6 +1005,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Недостаточно прав (нет права users.view) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Пользователь не найден или удалён */
             404: {
                 headers: {
@@ -782,6 +1052,15 @@ export interface operations {
             };
             /** @description Токен отсутствует или недействителен */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права users.update) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -837,6 +1116,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Недостаточно прав (нет права users.delete) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Пользователь не найден или уже удалён */
             404: {
                 headers: {
@@ -882,7 +1170,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Недостаточно прав (роль admin не назначена) */
+            /** @description Недостаточно прав (нет права roles.manage) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -945,7 +1233,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Недостаточно прав (роль admin не назначена) */
+            /** @description Недостаточно прав (нет права users.block) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -963,7 +1251,10 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Поле `blocked` не передано или не является булевым */
+            /**
+             * @description Поле `blocked` не передано или не является булевым, либо попытка
+             *     заблокировать собственную учётную запись
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1098,6 +1389,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Недостаточно прав (нет права roles.view) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Роль не найдена */
             404: {
                 headers: {
@@ -1136,6 +1436,15 @@ export interface operations {
             };
             /** @description Токен отсутствует или недействителен */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права roles.manage) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1191,6 +1500,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Недостаточно прав (нет права roles.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Роль не найдена */
             404: {
                 headers: {
@@ -1217,11 +1535,11 @@ export interface operations {
                 /** @description ID пользователя, выполнившего действие */
                 causer_id?: number;
                 /** @description Тип объекта действия */
-                subject?: "user" | "role";
+                subject?: "user" | "role" | "menu_item";
                 /** @description ID объекта действия (требует `subject`) */
                 subject_id?: number;
                 /** @description Код действия */
-                action?: "user.created" | "user.updated" | "user.deleted" | "user.role.assigned" | "user.blocked" | "user.unblocked" | "user.authenticated" | "user.logout" | "role.created" | "role.updated" | "role.deleted";
+                action?: "user.created" | "user.updated" | "user.deleted" | "user.role.assigned" | "user.blocked" | "user.unblocked" | "user.authenticated" | "user.logout" | "role.created" | "role.updated" | "role.deleted" | "role.permissions.updated" | "menu_item.created" | "menu_item.updated" | "menu_item.deleted";
                 /** @description Начало периода по occurred_at (включительно) */
                 from?: string;
                 /** @description Конец периода по occurred_at (включительно) */
@@ -1253,7 +1571,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Недостаточно прав (нужна роль admin) */
+            /** @description Недостаточно прав (нет права audit.view) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1269,6 +1587,386 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    listPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Каталог прав */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionListResponse"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права roles.view) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getRolePermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID роли */
+                role: components["parameters"]["RoleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Набор прав роли */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePermissionsResponse"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права roles.view) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Роль не найдена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateRolePermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID роли */
+                role: components["parameters"]["RoleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolePermissionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Права роли обновлены */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePermissionsResponse"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права roles.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Роль не найдена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Ошибка валидации (неизвестное право или отсутствует поле permissions) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    getMenu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Дерево меню */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuNodeListResponse"];
+                };
+            };
+        };
+    };
+    listMenuItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Список пунктов меню */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemListResponse"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права menu.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createMenuItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MenuItemCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Пункт меню создан */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemEnvelope"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права menu.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Ошибка валидации */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    updateMenuItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID пункта меню */
+                menuItem: components["parameters"]["MenuItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MenuItemUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Пункт меню обновлён */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemEnvelope"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права menu.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Пункт меню не найден */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Ошибка валидации или цикл в дереве (`parent_id`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    deleteMenuItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID пункта меню */
+                menuItem: components["parameters"]["MenuItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Пункт меню удалён */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права menu.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Пункт меню не найден */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description У пункта есть дочерние пункты */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

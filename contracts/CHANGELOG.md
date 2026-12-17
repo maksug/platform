@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-17
+
+### Добавлено
+- Каталог прав `PermissionName` (enum `App\Support\Auth\Permission`): `users.view`, `users.create`, `users.update`, `users.delete`, `users.block`, `roles.view`, `roles.manage`, `audit.view`, `menu.manage`.
+- Поле `User.permissions` (string[], отсортированы) — права пользователя из его роли.
+- `GET /api/v1/permissions` — каталог прав (требует `roles.view`).
+- `GET /api/v1/roles/{role}/permissions` — права роли (требует `roles.view`).
+- `PUT /api/v1/roles/{role}/permissions` — замена набора прав роли (требует `roles.manage`), аудит `role.permissions.updated`.
+- `GET /api/v1/menu` — дерево меню (Bearer-токен необязателен): гость видит только пункты `requires_auth = false`, вошедший — пункты без права и пункты по своим правам; ветка скрывается, если родитель недоступен.
+- `GET/POST /api/v1/menu-items`, `PUT/DELETE /api/v1/menu-items/{menuItem}` — CRUD пунктов меню (требует `menu.manage`), аудит `menu_item.created/updated/deleted`; вложенность через `parent_id`, удаление пункта с детьми — `409`, цикл в дереве — `422` (поле `parent_id`).
+- Схемы `PermissionName`, `Permission`, `PermissionListResponse`, `RolePermissionsRequest`, `RolePermissionsResponse`, `MenuNode`, `MenuNodeListResponse`, `MenuItem`, `MenuItemEnvelope`, `MenuItemListResponse`, `MenuItemCreateRequest`, `MenuItemUpdateRequest`.
+- Коды журнала аудита `role.permissions.updated`, `menu_item.created`, `menu_item.updated`, `menu_item.deleted`; фильтр `subject` — добавлен `menu_item`.
+
+### Изменено
+- Маршруты пользователей, ролей и журнала закрыты правами `permission:*` вместо роли `admin`: `users.view/create/update/delete/block`, `roles.view/manage`, `audit.view`. Пользователь без права получает `403`.
+- `User.permissions` — обязательное поле в ответах API.
+
 ## [0.8.0] — 2026-12-16
 
 ### Добавлено

@@ -38,6 +38,8 @@ Vue 3 + TypeScript + Vuetify 4 + Vite, запускается в Docker-конт
 | `src/api/schema.d.ts` | типы из `contracts/openapi.yaml` (генерируются) |
 | `src/api/auth.ts` | issueToken / revokeToken / fetchMe |
 | `src/api/users.ts` | fetchUsers (пока моки; эндпоинт в разработке) |
+| `src/api/permissions.ts` | каталог прав, права роли, сохранение матрицы |
+| `src/api/menu.ts` | дерево меню и CRUD пунктов меню |
 | `src/api/types.ts` | алиасы типов из контракта |
 | `src/mocks/handlers.ts` | MSW-моки (по формату контракта) |
 | `src/mocks/browser.ts` | регистрация сервисного воркера |
@@ -45,9 +47,15 @@ Vue 3 + TypeScript + Vuetify 4 + Vite, запускается в Docker-конт
 | `src/router/index.ts` | маршруты + guard авторизации |
 | `src/plugins/vuetify.ts` | тема, SVG-иконки MDI, locale, дефолты |
 | `src/layouts/AdminLayout.vue` | v-app + AppBar + NavDrawer |
+| `src/components/layout/AdminNav.vue` | навигация из `GET /api/v1/menu` (дерево) |
+| `src/components/layout/NavTree.vue` | рекурсивный рендер узлов меню |
 | `src/pages/LoginPage.vue` | форма входа (email/password, ошибки 422) |
 | `src/pages/DashboardPage.vue` | сводка: профиль + пользователи |
 | `src/pages/UsersPage.vue` | таблица пользователей с поиском |
+| `src/pages/RolesPage.vue` | CRUD ролей |
+| `src/pages/PermissionsPage.vue` | матрица роль × право |
+| `src/pages/MenuPage.vue` | редактор пунктов меню (дерево) |
+| `src/pages/ForbiddenPage.vue` | 403 (нет права на раздел) |
 | `src/pages/NotFoundPage.vue` | 404 (v-empty-state) |
 | `vite.config.ts` | Vite (host 0.0.0.0, polling для bind-mount Windows) |
 | `Dockerfile` | образ `node:22-alpine`, tini, npm ci |

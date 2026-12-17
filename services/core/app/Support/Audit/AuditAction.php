@@ -25,4 +25,9 @@ enum AuditAction: string
     case RoleCreated = 'role.created';
     case RoleUpdated = 'role.updated';
     case RoleDeleted = 'role.deleted';
+    case RolePermissionsUpdated = 'role.permissions.updated';
+
+    case MenuItemCreated = 'menu_item.created';
+    case MenuItemUpdated = 'menu_item.updated';
+    case MenuItemDeleted = 'menu_item.deleted';
 }

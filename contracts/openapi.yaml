@@ -17,7 +17,7 @@ info:
     - поддерживаются `en` и `ru`; неизвестный язык или отсутствие
       заголовка — английский (`APP_LOCALE` / `APP_FALLBACK_LOCALE`);
     - сообщения, зависящие от языка, отвечают с `Vary: Accept-Language`.
-  version: 0.8.0
+  version: 0.9.0
 
   contact:
     name: Foundation backend team
@@ -37,11 +37,15 @@ tags:
   - name: auth
     description: Аутентификация и текущий пользователь
   - name: users
-    description: Управление пользователями (требует Bearer-токен)
+    description: Управление пользователями (требует Bearer-токен и права users.*)
   - name: roles
-    description: Управление ролями RBAC (требует роль admin)
+    description: Управление ролями RBAC (требует права roles.view / roles.manage)
+  - name: permissions
+    description: Каталог прав и матрица «роль × права» (требует права roles.view / roles.manage)
+  - name: menu
+    description: Меню — публичное дерево для клиентов и редактирование пунктов
   - name: audit
-    description: Журнал действий пользователей, только чтение (требует роль admin)
+    description: Журнал действий пользователей, только чтение (требует право audit.view)
 
 
 security:
@@ -194,6 +198,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права users.view)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
     post:
       operationId: createUser
@@ -220,6 +230,12 @@ paths:
                 $ref: '#/components/schemas/UserEnvelope'
         '401':
           description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права users.create)
           content:
             application/json:
               schema:
@@ -251,6 +267,12 @@ paths:
                 $ref: '#/components/schemas/UserEnvelope'
         '401':
           description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права users.view)
           content:
             application/json:
               schema:
@@ -293,6 +315,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права users.update)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: Пользователь не найден или удалён
           content:
@@ -327,6 +355,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права users.delete)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: Пользователь не найден или уже удалён
           content:
@@ -345,7 +379,7 @@ paths:
         Заменяет роль пользователя на переданную: у пользователя ровно одна
         роль, поэтому новая роль вытесняет текущую. Снять роль, не назначив
         новую, нельзя.
-        Требуется роль `admin`.
+        Требуется право `roles.manage`.
       security:
         - sanctum: []
       parameters:
@@ -370,7 +404,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: Недостаточно прав (роль admin не назначена)
+          description: Недостаточно прав (нет права roles.manage)
           content:
             application/json:
               schema:
@@ -396,7 +430,7 @@ paths:
       summary: Заблокировать или разблокировать учётную запись
       description: |
         Устанавливает состояние блокировки: `blocked: true` — блокировка,
-        `blocked: false` — снятие. Требуется роль `admin`.
+        `blocked: false` — снятие. Требуется право `users.block`.
 
         Блокировка завершает активные сессии: все токены Sanctum пользователя
         отзываются, а вход с верным паролем даёт `403`. Разблокировка старые
@@ -427,7 +461,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: Недостаточно прав (роль admin не назначена)
+          description: Недостаточно прав (нет права users.block)
           content:
             application/json:
               schema:
@@ -559,6 +593,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права roles.view)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: Роль не найдена
           content:
@@ -591,6 +631,12 @@ paths:
                 $ref: '#/components/schemas/RoleEnvelope'
         '401':
           description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права roles.manage)
           content:
             application/json:
               schema:
@@ -629,6 +675,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права roles.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: Роль не найдена
           content:
@@ -649,7 +701,7 @@ paths:
         - audit
       summary: Журнал действий пользователей
       description: |
-        Только чтение. Доступен роли `admin`.
+        Только чтение. Требует право `audit.view`.
         Записи журнала неизменяемы и не удаляются; отдаются от новых к старым.
 
         Фильтры комбинируются (AND): `causer_id`, `subject` + `subject_id`,
@@ -673,6 +725,7 @@ paths:
             enum:
               - user
               - role
+              - menu_item
         - name: subject_id
           in: query
           description: ID объекта действия (требует `subject`)
@@ -698,6 +751,10 @@ paths:
               - role.created
               - role.updated
               - role.deleted
+              - role.permissions.updated
+              - menu_item.created
+              - menu_item.updated
+              - menu_item.deleted
         - name: from
           in: query
           description: Начало периода по occurred_at (включительно)
@@ -735,7 +792,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: Недостаточно прав (нужна роль admin)
+          description: Недостаточно прав (нет права audit.view)
           content:
             application/json:
               schema:
@@ -746,6 +803,316 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationError'
+
+  /api/v1/permissions:
+    get:
+      operationId: listPermissions
+      tags:
+        - permissions
+      summary: Каталог прав доступа
+      description: |
+        Возвращает каталог прав из enum `App\Support\Auth\Permission`,
+        отсортированный по имени. Требует право `roles.view`.
+      security:
+        - sanctum: []
+      responses:
+        '200':
+          description: Каталог прав
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionListResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права roles.view)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/roles/{role}/permissions:
+    get:
+      operationId: getRolePermissions
+      tags:
+        - permissions
+      summary: Права роли
+      description: Возвращает имена прав, назначенных роли, отсортированные по имени.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      responses:
+        '200':
+          description: Набор прав роли
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RolePermissionsResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права roles.view)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Роль не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    put:
+      operationId: updateRolePermissions
+      tags:
+        - permissions
+      summary: Заменить права роли
+      description: |
+        Заменяет набор прав роли целиком (`sync`). Пустой массив снимает
+        все права. Каждое право должно быть из каталога `PermissionName`.
+        После изменения сбрасывается кэш прав spatie. Требует право
+        `roles.manage`. Изменение пишется в аудит (`role.permissions.updated`).
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RolePermissionsRequest'
+      responses:
+        '200':
+          description: Права роли обновлены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RolePermissionsResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права roles.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Роль не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации (неизвестное право или отсутствует поле permissions)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /api/v1/menu:
+    get:
+      operationId: getMenu
+      tags:
+        - menu
+      summary: Дерево меню
+      description: |
+        Публичный маршрут: Bearer-токен необязателен.
+        Без токена возвращаются только пункты с `requires_auth = false`.
+        С валидным токеном — публичные пункты плюс пункты без права
+        (`permission = null`) и пункты, на которые у пользователя есть право.
+        Ветка скрывается целиком, если родитель недоступен; пустые группы
+        (без ссылки и видимых детей) не отдаются.
+      security:
+        - {}
+        - sanctum: []
+      responses:
+        '200':
+          description: Дерево меню
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuNodeListResponse'
+
+  /api/v1/menu-items:
+    get:
+      operationId: listMenuItems
+      tags:
+        - menu
+      summary: Список пунктов меню
+      description: |
+        Плоский список всех пунктов (включая скрытые от анонима) для
+        редактора меню. Требует право `menu.manage`.
+      security:
+        - sanctum: []
+      responses:
+        '200':
+          description: Список пунктов меню
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuItemListResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права menu.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      operationId: createMenuItem
+      tags:
+        - menu
+      summary: Создать пункт меню
+      description: |
+        Создаёт пункт меню. `parent_id` — существующий пункт (дерево);
+        `route_name` и `url` взаимоисключающие, оба null — группа.
+        Требует право `menu.manage`. Пишется в аудит (`menu_item.created`).
+      security:
+        - sanctum: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuItemCreateRequest'
+      responses:
+        '201':
+          description: Пункт меню создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuItemEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права menu.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /api/v1/menu-items/{menuItem}:
+    put:
+      operationId: updateMenuItem
+      tags:
+        - menu
+      summary: Обновить пункт меню
+      description: |
+        Частичное обновление: передаются только меняемые поля. Смена
+        `parent_id` на собственного потомка запрещена (`422`, поле `parent_id`).
+        Требует право `menu.manage`. Пишется в аудит (`menu_item.updated`).
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/MenuItemId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuItemUpdateRequest'
+      responses:
+        '200':
+          description: Пункт меню обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuItemEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права menu.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Пункт меню не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации или цикл в дереве (`parent_id`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+    delete:
+      operationId: deleteMenuItem
+      tags:
+        - menu
+      summary: Удалить пункт меню (soft delete)
+      description: |
+        Мягко удаляет пункт. Пункт с дочерними удалить нельзя (`409`).
+        Требует право `menu.manage`. Пишется в аудит (`menu_item.deleted`).
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/MenuItemId'
+      responses:
+        '204':
+          description: Пункт меню удалён
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права menu.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Пункт меню не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: У пункта есть дочерние пункты
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
 components:
 
@@ -777,6 +1144,15 @@ components:
         type: integer
         format: int64
 
+    MenuItemId:
+      name: menuItem
+      in: path
+      required: true
+      description: ID пункта меню
+      schema:
+        type: integer
+        format: int64
+
   schemas:
     User:
       type: object
@@ -785,6 +1161,7 @@ components:
         - name
         - email
         - role
+        - permissions
         - blocked
       properties:
         id:
@@ -811,6 +1188,16 @@ components:
           description: Единственная роль пользователя (имя из таблицы `roles`)
           examples:
             - admin
+        permissions:
+          type: array
+          description: |
+            Права пользователя (из его единственной роли), отсортированы
+            по имени. По ним фронт скрывает пункты меню и кнопки действий.
+          items:
+            $ref: '#/components/schemas/PermissionName'
+          examples:
+            - - audit.view
+              - users.view
         blocked:
           type: boolean
           description: |
@@ -1126,6 +1513,296 @@ components:
             `true` — заблокировать учётную запись, `false` — снять блокировку.
           examples:
             - true
+      additionalProperties: false
+
+    PermissionName:
+      type: string
+      description: Имя права из каталога `App\Support\Auth\Permission`
+      enum:
+        - users.view
+        - users.create
+        - users.update
+        - users.delete
+        - users.block
+        - roles.view
+        - roles.manage
+        - audit.view
+        - menu.manage
+
+    Permission:
+      type: object
+      required:
+        - id
+        - name
+        - guard_name
+      properties:
+        id:
+          type: integer
+          format: int64
+          examples:
+            - 1
+        name:
+          $ref: '#/components/schemas/PermissionName'
+        guard_name:
+          type: string
+          examples:
+            - web
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    PermissionListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+      additionalProperties: false
+
+    RolePermissionsRequest:
+      type: object
+      required:
+        - permissions
+      properties:
+        permissions:
+          type: array
+          description: Полный новый набор прав роли (пустой массив — снять все права)
+          items:
+            $ref: '#/components/schemas/PermissionName'
+      additionalProperties: false
+
+    RolePermissionsResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          description: Имена прав роли, отсортированы по имени
+          items:
+            $ref: '#/components/schemas/PermissionName'
+      additionalProperties: false
+
+    MenuNode:
+      type: object
+      required:
+        - id
+        - label
+        - icon
+        - route_name
+        - url
+        - permission
+        - requires_auth
+        - children
+      properties:
+        id:
+          type: integer
+          format: int64
+        label:
+          type: string
+        icon:
+          type:
+            - string
+            - 'null'
+          description: Имя иконки (whitelist на фронте)
+        route_name:
+          type:
+            - string
+            - 'null'
+          description: Имя маршрута SPA
+        url:
+          type:
+            - string
+            - 'null'
+          description: Внешний URL
+        permission:
+          oneOf:
+            - $ref: '#/components/schemas/PermissionName'
+            - type: 'null'
+          description: Право, необходимое для показа пункта (null — без права)
+        requires_auth:
+          type: boolean
+          description: false — пункт виден анониму
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuNode'
+      additionalProperties: false
+
+    MenuNodeListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuNode'
+      additionalProperties: false
+
+    MenuItem:
+      type: object
+      required:
+        - id
+        - parent_id
+        - label
+        - icon
+        - route_name
+        - url
+        - sort_order
+        - permission
+        - requires_auth
+      properties:
+        id:
+          type: integer
+          format: int64
+        parent_id:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        label:
+          type: string
+        icon:
+          type:
+            - string
+            - 'null'
+        route_name:
+          type:
+            - string
+            - 'null'
+        url:
+          type:
+            - string
+            - 'null'
+        sort_order:
+          type: integer
+        permission:
+          oneOf:
+            - $ref: '#/components/schemas/PermissionName'
+            - type: 'null'
+        requires_auth:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    MenuItemEnvelope:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/MenuItem'
+      additionalProperties: false
+
+    MenuItemListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuItem'
+      additionalProperties: false
+
+    MenuItemCreateRequest:
+      type: object
+      required:
+        - label
+      properties:
+        parent_id:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          description: Родительский пункт (null — корневой)
+        label:
+          type: string
+          maxLength: 100
+        icon:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        route_name:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+          description: Имя маршрута SPA; взаимоисключающе с `url`
+        url:
+          type:
+            - string
+            - 'null'
+          format: uri
+          maxLength: 2048
+          description: Внешний URL; взаимоисключающе с `route_name`
+        sort_order:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        permission:
+          oneOf:
+            - $ref: '#/components/schemas/PermissionName'
+            - type: 'null'
+        requires_auth:
+          type: boolean
+          default: true
+      additionalProperties: false
+
+    MenuItemUpdateRequest:
+      type: object
+      description: Частичное обновление пункта меню — передаются только меняемые поля
+      properties:
+        parent_id:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        label:
+          type: string
+          maxLength: 100
+        icon:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        route_name:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        url:
+          type:
+            - string
+            - 'null'
+          format: uri
+          maxLength: 2048
+        sort_order:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        permission:
+          oneOf:
+            - $ref: '#/components/schemas/PermissionName'
+            - type: 'null'
+        requires_auth:
+          type: boolean
       additionalProperties: false
 
     AuditLog:

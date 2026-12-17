@@ -1,29 +1,43 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { onMounted, ref } from 'vue'
 
-import { mdiAccountGroupOutline, mdiHistory, mdiShieldCheckOutline, mdiViewDashboardOutline } from '@/icons'
+import { fetchMenu } from '@/api/menu'
+import type { MenuNode } from '@/api/types'
+import NavTree from '@/components/layout/NavTree.vue'
 
-const route = useRoute()
+const items = ref<MenuNode[]>([])
+const loading = ref(false)
+const error = ref(false)
 
-const items = [
-    { title: 'Панель', icon: mdiViewDashboardOutline, to: { name: 'dashboard' } },
-    { title: 'Пользователи', icon: mdiAccountGroupOutline, to: { name: 'users' } },
-    { title: 'Роли', icon: mdiShieldCheckOutline, to: { name: 'roles' } },
-    { title: 'Журнал действий', icon: mdiHistory, to: { name: 'audit-logs' } },
-]
+async function load(): Promise<void> {
+    loading.value = true
+    error.value = false
+
+    try {
+        items.value = await fetchMenu()
+    } catch {
+        // Навигация не должна ронять layout: показываем сообщение в меню.
+        error.value = true
+    } finally {
+        loading.value = false
+    }
+}
+
+onMounted(load)
 </script>
 
 <template>
     <v-list density="compact" nav>
         <v-list-subheader>Разделы</v-list-subheader>
 
+        <v-progress-linear v-if="loading" indeterminate color="primary" />
+
         <v-list-item
-            v-for="item in items"
-            :key="String(item.to)"
-            :prepend-icon="item.icon"
-            :title="item.title"
-            :to="item.to"
-            :active="route.name === item.to.name"
+            v-else-if="error"
+            title="Меню недоступно"
+            subtitle="Проверьте соединение с API"
         />
+
+        <NavTree v-else :items="items" />
     </v-list>
 </template>

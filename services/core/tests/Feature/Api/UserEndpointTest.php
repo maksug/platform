@@ -17,7 +17,7 @@ it('requires authentication', function () {
 
 it('returns paginated users', function () {
     // 5 целевых + автор токена, который тоже попадает в список.
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
     User::factory()->count(5)->create();
 
     $this->withToken($admin->createToken('test')->plainTextToken)
@@ -25,7 +25,7 @@ it('returns paginated users', function () {
         ->assertOk()
         ->assertJsonCount(6, 'data')
         ->assertJsonStructure([
-            'data' => [['id', 'name', 'email', 'email_verified_at', 'role', 'blocked', 'created_at', 'updated_at']],
+            'data' => [['id', 'name', 'email', 'email_verified_at', 'role', 'permissions', 'blocked', 'created_at', 'updated_at']],
             'links',
             'meta' => ['current_page', 'per_page', 'total'],
         ])
@@ -36,7 +36,7 @@ it('supports search by name', function () {
     User::factory()->create(['name' => 'Иван Петров']);
     User::factory()->create(['name' => 'Мария Сидорова']);
 
-    $this->withToken(User::factory()->create()->createToken('test')->plainTextToken)
+    $this->withToken(User::factory()->role('admin')->create()->createToken('test')->plainTextToken)
         ->getJson('/api/v1/users?search=Иван')
         ->assertOk()
         ->assertJsonCount(1, 'data')
@@ -47,7 +47,7 @@ it('supports search by email', function () {
     User::factory()->create(['email' => 'alice@example.com']);
     User::factory()->create(['email' => 'bob@example.com']);
 
-    $this->withToken(User::factory()->create()->createToken('test')->plainTextToken)
+    $this->withToken(User::factory()->role('admin')->create()->createToken('test')->plainTextToken)
         ->getJson('/api/v1/users?search=alice')
         ->assertOk()
         ->assertJsonCount(1, 'data')
@@ -55,7 +55,7 @@ it('supports search by email', function () {
 });
 
 it('excludes soft-deleted users', function () {
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
     $deleted = User::factory()->create();
     $deleted->delete();
 
@@ -171,7 +171,7 @@ it('rejects short password', function () {
 
 it('returns a single user', function () {
     $user = User::factory()->create();
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
 
     $this->withToken($admin->createToken('test')->plainTextToken)
         ->getJson("/api/v1/users/{$user->id}")
@@ -181,7 +181,7 @@ it('returns a single user', function () {
 
 it('rejects soft-deleted user', function () {
     $user = User::factory()->create();
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
 
     $user->delete();
 
@@ -198,7 +198,7 @@ it('rejects soft-deleted user', function () {
 
 it('updates a user', function () {
     $user = User::factory()->create(['name' => 'Old Name']);
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
 
     $this->withToken($admin->createToken('test')->plainTextToken)
         ->putJson("/api/v1/users/{$user->id}", [
@@ -219,7 +219,7 @@ it('updates a user', function () {
 
 it('updates password on user', function () {
     $user = User::factory()->create(['password' => 'oldpassword1']);
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
 
     $this->withToken($admin->createToken('test')->plainTextToken)
         ->putJson("/api/v1/users/{$user->id}", [
@@ -233,7 +233,7 @@ it('updates password on user', function () {
 
 it('does not change password when omitted', function () {
     $user = User::factory()->create(['password' => 'original1']);
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
 
     $originalHash = $user->password;
 
@@ -249,7 +249,7 @@ it('does not change password when omitted', function () {
 it('rejects duplicate email on update', function () {
     $user = User::factory()->create(['email' => 'first@example.com']);
     $other = User::factory()->create(['email' => 'second@example.com']);
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
 
     $this->withToken($admin->createToken('test')->plainTextToken)
         ->putJson("/api/v1/users/{$user->id}", [
@@ -267,7 +267,7 @@ it('rejects duplicate email on update', function () {
 
 it('soft-deletes a user', function () {
     $user = User::factory()->create();
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
 
     $this->withToken($admin->createToken('test')->plainTextToken)
         ->deleteJson("/api/v1/users/{$user->id}")
@@ -284,7 +284,7 @@ it('soft-deletes a user', function () {
 
 it('returns 404 for soft-deleted user on delete', function () {
     $user = User::factory()->create();
-    $admin = User::factory()->create();
+    $admin = User::factory()->role('admin')->create();
 
     $user->delete();
 

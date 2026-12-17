@@ -138,15 +138,18 @@ git rm -r --cached services/core
 - [x] Архитектура: монолит со слоем Services (Controllers → Actions → Services → Models).
 - [x] `GET /up` → 200, `GET /api/v1/me` без токена → 401.
 - [x] API v1: выдача и отзыв токена Sanctum, `/api/v1/me`, CORS через `FRONTEND_URL`.
-- [x] Контракт: `contracts/openapi.yaml` (0.2.0), `.spectral.yaml`, CI-линт.
+- [x] Контракт: `contracts/openapi.yaml` (0.9.0), `.spectral.yaml`, CI-линт.
 - [x] Экспорт OpenAPI из Laravel (Scramble), снимок `contracts/generated/openapi.json`, CI-сверка расхождений.
 - [x] Инструменты качества зелёные: Pest, Larastan level 6, Pint.
+- [x] Права: enum `Permission`, матрица роль×права через API, маршруты под `permission:*`, `User.permissions`.
+- [x] Меню: `menu_items` (дерево `parent_id`), публичный `GET /api/v1/menu`, CRUD `/api/v1/menu-items`, аудит.
+- [x] Админка: типы из контракта, `can()` в auth-сторе, guard по `meta.permission`, меню из API, страницы «Права» и «Меню», MSW-моки.
 - [x] Git-репозиторий в корне: ветка `main`, коммиты `b784454`, `fb974dc`.
 - [x] `.gitignore` в корне и в сервисе: `.env`, `.env.testing`, `vendor`, `node_modules` не попадают в индекс.
 - [x] Правила для агентов разнесены по уровням: корень, `services/core/agents.md`, `frontend/agents.md`.
 
 ## ⏳ Следующие шаги
-1. Фронтовый контур: `frontend/compose.yml`, прокси на API, MSW-моки по контракту.
+1. Зафиксировать изменения прав/меню в git (по явному запросу).
 2. CODEOWNERS и защита `main`; remote и первый push.
 3. Вынос каталогов в отдельные репозитории через `git subtree split` с правкой относительных путей в `infra/`.
 4. AsyncAPI для событий, когда появятся очереди и брокер.
@@ -162,3 +165,15 @@ git rm -r --cached services/core
 - `.env` и `.env.testing` не коммитятся никогда; шаблоны — `.env.example`, `.env.testing.example`.
 - При правке `infra/` помнить: пути `../services/core` станут проблемой при выносе сервиса в отдельный репозиторий.
 - Правила сервисов — в `services/core/agents.md` и `frontend/agents.md`; не дублировать их здесь.
+
+## 🧮 Экономия контекста (дисциплина инструментов)
+Правила общие для всех режимов: цель — не тратить токены без пользы для результата.
+- **Поиск** — `search_files` с узким `path` и `file_pattern` (`*.php`, `*.vue`), а не `findstr /s` по репозиторию.
+- **Чтение** — `read_file` в slice-режиме с `offset`/`limit` или в indentation-режиме по якорной строке; файлы больше 300 строк целиком не читать.
+- **Правки** — `apply_diff`, а не `write_to_file`: перезапись означает повторную выдачу всего файла.
+- **Не перечитывать** файл, содержимое которого уже есть в контексте или вставлено пользователем.
+- **Не читать генерируемое**: `composer.lock`, `package-lock.json`, `contracts/generated/openapi.json`, `frontend/admin/src/api/schema.d.ts`, `public/mockServiceWorker.js`, `storage/**` — их пересоздают команды (`.\dev.ps1 openapi`, `npm run generate:api`).
+- **Вывод команд фильтровать**: `.\dev.ps1 test --compact --filter=...`, `phpstan --no-progress --error-format=raw`, `composer install -q --no-progress`, `docker compose logs --tail=50 core`; в PowerShell — `... | Select-Object -Last 30`. Логи смотреть командой, а не файлом.
+- **Кэш промпта**: не менять этот файл между запросами без необходимости — правки правил батчить, каждая правка сбрасывает кэш префикса.
+- **Декомпозиция**: разведку по большой задаче вести отдельной задачей с урезанным контекстом, основную ветку не засорять.
+- **Лимиты размеров**: корневой `agents.md` ≤ 5 KB, `services/core/agents.md` ≤ 10 KB, отдельный howto ≤ 8 KB. Превышение — сигнал вынести детали в файл, подключаемый по требованию.

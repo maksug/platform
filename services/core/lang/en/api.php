@@ -25,6 +25,16 @@ return [
         'in_use' => 'The role is assigned to users and cannot be deleted.',
     ],
 
+    'permission' => [
+        'required' => 'Specify the list of permissions.',
+        'unknown' => 'Unknown permission.',
+    ],
+
+    'menu' => [
+        'has_children' => 'The menu item has sub-items and cannot be deleted.',
+        'cycle' => 'The parent cannot be a sub-item of this item.',
+    ],
+
     'user' => [
         'self_block' => 'You cannot block your own account.',
         'blocked' => 'The account is blocked.',

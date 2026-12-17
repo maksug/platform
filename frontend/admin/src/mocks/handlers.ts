@@ -1,6 +1,17 @@
 import { HttpResponse, http } from 'msw'
 
-import { demoAccount, demoAuditLogs, demoRoles, demoToken, demoUsers } from './data'
+import type { MenuItem, MenuNode, PermissionName } from '@/api/types'
+import {
+    allPermissions,
+    demoAccount,
+    demoAuditLogs,
+    demoMenuItems,
+    demoPermissions,
+    demoRolePermissions,
+    demoRoles,
+    demoToken,
+    demoUsers,
+} from './data'
 
 /**
  * MSW-моки по контракту `contracts/openapi.yaml`.
@@ -31,11 +42,16 @@ function isAuthorized(request: Request): boolean {
 }
 
 /** Копия сида: мутации в моках не должны менять исходный массив. */
-let users = [...demoUsers]
+let users = demoUsers.map((user) => ({ ...user, permissions: [...user.permissions] }))
 let roles = [...demoRoles]
+let rolePermissions: Record<string, PermissionName[]> = Object.fromEntries(
+    Object.entries(demoRolePermissions).map(([role, names]) => [role, [...names]]),
+)
+let menuItems: MenuItem[] = demoMenuItems.map((item) => ({ ...item }))
 
 let nextUserId = Math.max(0, ...users.map((u) => u.id)) + 1
 let nextRoleId = Math.max(0, ...roles.map((r) => r.id)) + 1
+let nextMenuItemId = Math.max(0, ...menuItems.map((item) => item.id)) + 1
 
 function nowIso(): string {
     return new Date().toISOString()
@@ -79,6 +95,103 @@ function logAudit(entry: AuditEntry): void {
         },
         ...auditLogs,
     ]
+}
+
+interface MenuItemBody {
+    parent_id?: number | null
+    label?: string
+    icon?: string | null
+    route_name?: string | null
+    url?: string | null
+    sort_order?: number
+    permission?: PermissionName | null
+    requires_auth?: boolean
+}
+
+function optionalText(value: string | null | undefined, fallback: string | null): string | null {
+    if (value === undefined) {
+        return fallback
+    }
+    if (value === null) {
+        return null
+    }
+
+    const trimmed = value.trim()
+
+    return trimmed === '' ? null : trimmed
+}
+
+/** Является ли candidateId потомком ancestorId (защита от циклов в дереве). */
+function isDescendant(candidateId: number, ancestorId: number): boolean {
+    let current = menuItems.find((item) => item.id === candidateId)
+    const seen = new Set<number>()
+
+    while (current !== undefined && current.parent_id !== null) {
+        const parentId = current.parent_id
+        if (parentId === ancestorId) {
+            return true
+        }
+        if (seen.has(parentId)) {
+            break
+        }
+        seen.add(parentId)
+        current = menuItems.find((item) => item.id === parentId)
+    }
+
+    return false
+}
+
+/** Дерево меню с той же фильтрацией по правам, что и в MenuService. */
+function buildMenuTree(
+    items: MenuItem[],
+    permissions: PermissionName[] | null,
+): MenuNode[] {
+    const childrenOf = new Map<number | null, MenuItem[]>()
+
+    for (const item of items) {
+        const siblings = childrenOf.get(item.parent_id) ?? []
+        siblings.push(item)
+        childrenOf.set(item.parent_id, siblings)
+    }
+
+    for (const siblings of childrenOf.values()) {
+        siblings.sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+    }
+
+    const build = (parentId: number | null): MenuNode[] => {
+        const nodes: MenuNode[] = []
+
+        for (const item of childrenOf.get(parentId) ?? []) {
+            if (item.requires_auth) {
+                if (permissions === null) {
+                    continue
+                }
+                if (item.permission !== null && !permissions.includes(item.permission)) {
+                    continue
+                }
+            }
+
+            const children = build(item.id)
+            if (children.length === 0 && item.route_name === null && item.url === null) {
+                continue
+            }
+
+            nodes.push({
+                id: item.id,
+                label: item.label,
+                icon: item.icon,
+                route_name: item.route_name,
+                url: item.url,
+                permission: item.permission,
+                requires_auth: item.requires_auth,
+                children,
+            })
+        }
+
+        return nodes
+    }
+
+    return build(null)
 }
 
 export const handlers = [
@@ -217,6 +330,7 @@ export const handlers = [
             email: body.email,
             email_verified_at: null,
             role: body.role,
+            permissions: [...(rolePermissions[body.role] ?? [])],
             blocked: false,
             created_at: timestamp,
             updated_at: timestamp,
@@ -341,7 +455,12 @@ export const handlers = [
         }
 
         const previousRole = users[index].role
-        const updated = { ...users[index], role: body.role, updated_at: nowIso() }
+        const updated = {
+            ...users[index],
+            role: body.role,
+            permissions: [...(rolePermissions[body.role] ?? [])],
+            updated_at: nowIso(),
+        }
 
         users = users.map((item, i) => (i === index ? updated : item))
 
@@ -515,6 +634,13 @@ export const handlers = [
         const updated = { ...roles[index], name: body.name, updated_at: nowIso() }
 
         roles = roles.map((item, i) => (i === index ? updated : item))
+        if (previousName !== updated.name) {
+            rolePermissions[updated.name] = rolePermissions[previousName] ?? []
+            delete rolePermissions[previousName]
+            users = users.map((user) =>
+                user.role === previousName ? { ...user, role: updated.name } : user,
+            )
+        }
 
         if (previousName !== updated.name) {
             logAudit({
@@ -552,6 +678,7 @@ export const handlers = [
         const removedName = roles[index].name
 
         roles = roles.filter((item) => item.id !== Number(params.id))
+        delete rolePermissions[removedName]
 
         logAudit({
             action: 'role.deleted',
@@ -559,6 +686,277 @@ export const handlers = [
             subjectId: Number(params.id),
             properties: { name: removedName },
             route: 'api.v1.roles.destroy',
+            statusCode: 204,
+        })
+
+        return new HttpResponse(null, { status: 204 })
+    }),
+
+    /* -----------------------------------------------------------------------
+     * Permissions & role permissions
+     * -------------------------------------------------------------------- */
+
+    http.get(`${api}/permissions`, ({ request }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        return HttpResponse.json({ data: demoPermissions })
+    }),
+
+    http.get(`${api}/roles/:id/permissions`, ({ request, params }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const role = roles.find((item) => item.id === Number(params.id))
+        if (role === undefined) {
+            return notFound()
+        }
+
+        return HttpResponse.json({ data: rolePermissions[role.name] ?? [] })
+    }),
+
+    http.put(`${api}/roles/:id/permissions`, async ({ request, params }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const role = roles.find((item) => item.id === Number(params.id))
+        if (role === undefined) {
+            return notFound()
+        }
+
+        const body = (await request.json().catch(() => ({}))) as { permissions?: unknown }
+
+        if (!Array.isArray(body.permissions)) {
+            return validationError('permissions', 'Укажите список прав.')
+        }
+
+        const requested = body.permissions.map(String)
+        const unknown = requested.find((name) => !allPermissions.includes(name as PermissionName))
+        if (unknown !== undefined) {
+            return validationError('permissions.0', 'Неизвестное право.')
+        }
+
+        const from = [...(rolePermissions[role.name] ?? [])]
+        const to = [...new Set(requested as PermissionName[])].sort()
+
+        rolePermissions[role.name] = to
+        users = users.map((user) =>
+            user.role === role.name ? { ...user, permissions: [...to] } : user,
+        )
+        if (demoAccount.user.role === role.name) {
+            demoAccount.user.permissions = [...to]
+        }
+
+        logAudit({
+            action: 'role.permissions.updated',
+            subjectType: 'role',
+            subjectId: role.id,
+            properties: { from, to },
+            route: 'api.v1.roles.permissions.update',
+            statusCode: 200,
+        })
+
+        return HttpResponse.json({ data: to })
+    }),
+
+    /* -----------------------------------------------------------------------
+     * Menu: публичное дерево и CRUD пунктов
+     * -------------------------------------------------------------------- */
+
+    http.get(`${api}/menu`, ({ request }) => {
+        const permissions = isAuthorized(request) ? demoAccount.user.permissions : null
+
+        return HttpResponse.json({ data: buildMenuTree(menuItems, permissions) })
+    }),
+
+    http.get(`${api}/menu-items`, ({ request }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        return HttpResponse.json({ data: menuItems })
+    }),
+
+    http.post(`${api}/menu-items`, async ({ request }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const body = (await request.json().catch(() => ({}))) as MenuItemBody
+        const label = typeof body.label === 'string' ? body.label.trim() : ''
+
+        if (label === '') {
+            return validationError('label', 'Укажите название пункта.')
+        }
+
+        const parentId = body.parent_id ?? null
+        if (parentId !== null && !menuItems.some((item) => item.id === parentId)) {
+            return validationError('parent_id', 'Родительский пункт не найден.')
+        }
+
+        const routeName = optionalText(body.route_name, null)
+        const url = optionalText(body.url, null)
+        if (routeName !== null && url !== null) {
+            return validationError('route_name', 'Укажите или имя маршрута, или URL.')
+        }
+
+        const permission = body.permission ?? null
+        if (permission !== null && !allPermissions.includes(permission)) {
+            return validationError('permission', 'Неизвестное право.')
+        }
+
+        const timestamp = nowIso()
+        const created: MenuItem = {
+            id: nextMenuItemId++,
+            parent_id: parentId,
+            label,
+            icon: optionalText(body.icon, null),
+            route_name: routeName,
+            url,
+            sort_order: typeof body.sort_order === 'number' ? body.sort_order : 0,
+            permission,
+            requires_auth: body.requires_auth ?? true,
+            created_at: timestamp,
+            updated_at: timestamp,
+        }
+
+        menuItems = [...menuItems, created]
+
+        logAudit({
+            action: 'menu_item.created',
+            subjectType: 'menu_item',
+            subjectId: created.id,
+            properties: { name: created.label },
+            route: 'api.v1.menu-items.store',
+            statusCode: 201,
+        })
+
+        return HttpResponse.json({ data: created }, { status: 201 })
+    }),
+
+    http.put(`${api}/menu-items/:id`, async ({ request, params }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const index = menuItems.findIndex((item) => item.id === Number(params.id))
+        if (index === -1) {
+            return notFound()
+        }
+
+        const current = menuItems[index]
+        const body = (await request.json().catch(() => ({}))) as MenuItemBody
+        const label = body.label === undefined ? current.label : String(body.label).trim()
+
+        if (label === '') {
+            return validationError('label', 'Укажите название пункта.')
+        }
+
+        const parentId = body.parent_id === undefined ? current.parent_id : body.parent_id
+        if (parentId !== null) {
+            if (!menuItems.some((item) => item.id === parentId)) {
+                return validationError('parent_id', 'Родительский пункт не найден.')
+            }
+            if (parentId === current.id || isDescendant(parentId, current.id)) {
+                return validationError(
+                    'parent_id',
+                    'Родителем не может быть дочерний пункт этого элемента.',
+                )
+            }
+        }
+
+        const routeName = optionalText(body.route_name, current.route_name)
+        const url = optionalText(body.url, current.url)
+        if (routeName !== null && url !== null) {
+            return validationError('route_name', 'Укажите или имя маршрута, или URL.')
+        }
+
+        const permission =
+            body.permission === undefined ? current.permission : body.permission
+        if (permission !== null && !allPermissions.includes(permission)) {
+            return validationError('permission', 'Неизвестное право.')
+        }
+
+        const next: MenuItem = {
+            ...current,
+            parent_id: parentId,
+            label,
+            icon: optionalText(body.icon, current.icon),
+            route_name: routeName,
+            url,
+            sort_order:
+                body.sort_order === undefined
+                    ? current.sort_order
+                    : Number(body.sort_order) || 0,
+            permission,
+            requires_auth: body.requires_auth ?? current.requires_auth,
+            updated_at: nowIso(),
+        }
+
+        const changedFields: string[] = []
+        const tracked: (keyof MenuItem)[] = [
+            'parent_id',
+            'label',
+            'icon',
+            'route_name',
+            'url',
+            'sort_order',
+            'permission',
+            'requires_auth',
+        ]
+        for (const field of tracked) {
+            if (current[field] !== next[field]) {
+                changedFields.push(field)
+            }
+        }
+
+        if (changedFields.length === 0) {
+            return HttpResponse.json({ data: current })
+        }
+
+        menuItems = menuItems.map((item, i) => (i === index ? next : item))
+
+        logAudit({
+            action: 'menu_item.updated',
+            subjectType: 'menu_item',
+            subjectId: next.id,
+            properties: { fields: changedFields },
+            route: 'api.v1.menu-items.update',
+            statusCode: 200,
+        })
+
+        return HttpResponse.json({ data: next })
+    }),
+
+    http.delete(`${api}/menu-items/:id`, ({ request, params }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const index = menuItems.findIndex((item) => item.id === Number(params.id))
+        if (index === -1) {
+            return notFound()
+        }
+
+        if (menuItems.some((item) => item.parent_id === Number(params.id))) {
+            return HttpResponse.json(
+                { message: 'У пункта меню есть дочерние пункты, удалить его нельзя.' },
+                { status: 409 },
+            )
+        }
+
+        const removed = menuItems[index]
+        menuItems = menuItems.filter((item) => item.id !== removed.id)
+
+        logAudit({
+            action: 'menu_item.deleted',
+            subjectType: 'menu_item',
+            subjectId: removed.id,
+            properties: { name: removed.label },
+            route: 'api.v1.menu-items.destroy',
             statusCode: 204,
         })
 

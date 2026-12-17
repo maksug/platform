@@ -25,6 +25,8 @@ class UserResource extends JsonResource
             'email_verified_at' => $this->toIso8601($user->email_verified_at),
             // Одна роль на пользователя: имя единственной записи из model_has_roles.
             'role' => $this->roleName($user),
+            // Права из роли (spatie): по ним фронт строит меню и скрывает кнопки.
+            'permissions' => $this->permissionNames($user),
             // Блокировка наложена админом: вход запрещён, сессии отозваны.
             'blocked' => $user->isBlocked(),
             'created_at' => $this->toIso8601($user->created_at),
@@ -39,6 +41,24 @@ class UserResource extends JsonResource
             : $user->roles()->first();
 
         return $role instanceof Role ? $role->name : null;
+    }
+
+    /**
+     * Имена прав пользователя (из его единственной роли), отсортированные:
+     * порядок в ответе стабилен, фронту не нужно пересортировывать.
+     *
+     * @return list<string>
+     */
+    private function permissionNames(User $user): array
+    {
+        /** @var list<string> $names */
+        $names = $user->getAllPermissions()
+            ->pluck('name')
+            ->sort()
+            ->values()
+            ->all();
+
+        return $names;
     }
 
     private function toIso8601(mixed $value): ?string

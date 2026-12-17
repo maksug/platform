@@ -53,13 +53,17 @@ app/
 │   ├── Auth/
 │   │   ├── LoginAction.php    # вызывает TokenService->issue()
 │   │   └── LogoutAction.php   # вызывает TokenService->revoke()
-│   ├── Roles/            # CRUD ролей
+│   ├── Menu/             # GetMenuAction, CRUD пунктов меню
+│   ├── Roles/            # CRUD ролей + права роли (List/Get/UpdateRolePermissionsAction)
 │   └── Users/            # CRUD пользователей + AssignRoleAction, SetUserBlockAction
 ├── Data/                 # DTO
 │   ├── AuditContextData.php   # контекст запроса для журнала
-│   └── IssuedTokenData.php
+│   ├── IssuedTokenData.php
+│   └── MenuNodeData.php       # узел дерева меню для ответа
 ├── Exceptions/           # доменные исключения
 │   ├── InvalidCredentialsException.php
+│   ├── MenuItemCycleException.php        # цикл в дереве меню -> 422
+│   ├── MenuItemHasChildrenException.php  # удаление пункта с детьми -> 409
 │   ├── RoleInUseException.php        # удаление назначенной роли -> 409
 │   ├── SelfBlockException.php        # самоблокировка админа -> 422
 │   ├── UserBlockedException.php      # вход заблокированного -> 403
@@ -70,8 +74,11 @@ app/
 │   │       ├── AuditLogController.php   # GET /api/v1/audit-logs
 │   │       ├── AuthTokenController.php  # POST/DELETE /api/v1/auth/token
 │   │       ├── MeController.php         # GET /api/v1/me
+│   │       ├── MenuController.php       # GET /api/v1/menu (публичный)
+│   │       ├── MenuItemController.php   # /api/v1/menu-items
+│   │       ├── PermissionController.php # GET /api/v1/permissions
 │   │       ├── UserController.php       # /api/v1/users, PUT /users/{user}/role|block
-│   │       └── RoleController.php       # /api/v1/roles
+│   │       └── RoleController.php       # /api/v1/roles, /roles/{role}/permissions
 │   ├── Middleware/
 │   │   └── RequestId.php                # X-Request-Id + request_id в attributes
 │   ├── Requests/
@@ -79,14 +86,19 @@ app/
 │   │   │   └── IndexAuditLogsRequest.php
 │   │   ├── Auth/
 │   │   │   └── IssueTokenRequest.php
-│   │   ├── Roles/
+│   │   ├── Menu/                        # Store/UpdateMenuItemRequest
+│   │   ├── Roles/                       # + UpdateRolePermissionsRequest
 │   │   └── Users/                       # Store/Update/Index/AssignRole/SetUserBlock
 │   └── Resources/
 │       ├── AuditLogResource.php
+│       ├── MenuItemResource.php
+│       ├── MenuNodeResource.php
+│       ├── PermissionResource.php
 │       ├── RoleResource.php
-│       └── UserResource.php             # поле `role` (одна роль) и `blocked`
+│       └── UserResource.php             # `role` (одна роль), `permissions`, `blocked`
 ├── Models/
 │   ├── AuditLog.php         # immut-журнал: без timestamps и SoftDeletes
+│   ├── MenuItem.php         # дерево меню: parent_id, SoftDeletes
 │   ├── User.php             # + HasRoles (spatie), blocked_at и isBlocked()
 │   ├── Role.php             # extends пакета + SoftDeletes
 │   └── Permission.php       # extends пакета + SoftDeletes
@@ -96,14 +108,21 @@ app/
 │   │   └── AuditLogger.php     # единственная точка записи журнала
 │   ├── Auth/
 │   │   └── TokenService.php   # issue(), revoke(), revokeAll()
+│   ├── Menu/
+│   │   ├── MenuService.php      # treeFor(): дерево с фильтром по правам
+│   │   └── MenuItemService.php  # assertNoCycle(): защита дерева от циклов
+│   ├── Roles/
+│   │   └── RolePermissionService.php # sync() прав роли + сброс кэша spatie
 │   └── Users/
 │       ├── UserService.php      # create() с обязательной ролью, update(), delete(), setBlocked()
 │       └── UserRoleService.php  # assign(): одна роль, замена текущей
 └── Support/
     ├── Actions/
     │   └── Action.php         # базовый класс
-    └── Audit/
-        └── AuditAction.php    # enum кодов действий журнала
+    ├── Audit/
+    │   └── AuditAction.php    # enum кодов действий журнала
+    └── Auth/
+        └── Permission.php     # enum каталога прав (источник истины)
 ```
 
 **Цепочка запроса:**
@@ -200,19 +219,27 @@ POST /api/v1/auth/token
 | POST | `/api/v1/auth/token` | выдача Bearer-токена, `throttle:6,1` (201 / 403 / 422 / 429) |
 | DELETE | `/api/v1/auth/token` | отзыв текущего токена, `auth:sanctum` (204 / 401) |
 | GET | `/api/v1/me` | текущий пользователь, `auth:sanctum` (200 / 401) |
-| GET | `/api/v1/users` | список пользователей, поиск `search`, пагинация (200 / 401) |
-| POST | `/api/v1/users` | создание пользователя, `role` обязательна (201 / 401 / 422) |
-| GET | `/api/v1/users/{user}` | один пользователь (200 / 401 / 404) |
-| PUT | `/api/v1/users/{user}` | обновление данных, без роли (200 / 401 / 404 / 422) |
-| DELETE | `/api/v1/users/{user}` | мягкое удаление (204 / 401 / 404) |
-| PUT | `/api/v1/users/{user}/role` | замена единственной роли, роль `admin` (200 / 401 / 403 / 404 / 422) |
-| PUT | `/api/v1/users/{user}/block` | блокировка/разблокировка `{blocked}`, роль `admin` (200 / 401 / 403 / 404 / 422) |
-| GET | `/api/v1/roles` | список ролей, поиск `search`, пагинация (200 / 401) |
-| POST | `/api/v1/roles` | создание роли (201 / 401 / 422) |
-| GET | `/api/v1/roles/{role}` | одна роль (200 / 401 / 404) |
-| PUT | `/api/v1/roles/{role}` | переименование роли (200 / 401 / 404 / 422) |
-| DELETE | `/api/v1/roles/{role}` | мягкое удаление, `409` если роль назначена (204 / 401 / 404 / 409) |
-| GET | `/api/v1/audit-logs` | журнал действий, только чтение, роль `admin`, фильтры + пагинация (200 / 401 / 403 / 422) |
+| GET | `/api/v1/users` | список пользователей, `permission:users.view`, поиск `search`, пагинация (200 / 401 / 403) |
+| POST | `/api/v1/users` | создание пользователя, `permission:users.create`, `role` обязательна (201 / 401 / 403 / 422) |
+| GET | `/api/v1/users/{user}` | один пользователь, `permission:users.view` (200 / 401 / 403 / 404) |
+| PUT | `/api/v1/users/{user}` | обновление данных, `permission:users.update`, без роли (200 / 401 / 403 / 404 / 422) |
+| DELETE | `/api/v1/users/{user}` | мягкое удаление, `permission:users.delete` (204 / 401 / 403 / 404) |
+| PUT | `/api/v1/users/{user}/role` | замена единственной роли, `permission:roles.manage` (200 / 401 / 403 / 404 / 422) |
+| PUT | `/api/v1/users/{user}/block` | блокировка/разблокировка `{blocked}`, `permission:users.block` (200 / 401 / 403 / 404 / 422) |
+| GET | `/api/v1/roles` | список ролей, `permission:roles.view`, поиск `search`, пагинация (200 / 401 / 403) |
+| POST | `/api/v1/roles` | создание роли, `permission:roles.manage` (201 / 401 / 403 / 422) |
+| GET | `/api/v1/roles/{role}` | одна роль, `permission:roles.view` (200 / 401 / 403 / 404) |
+| PUT | `/api/v1/roles/{role}` | переименование роли, `permission:roles.manage` (200 / 401 / 403 / 404 / 422) |
+| DELETE | `/api/v1/roles/{role}` | мягкое удаление, `permission:roles.manage`, `409` если роль назначена (204 / 401 / 403 / 404 / 409) |
+| GET | `/api/v1/permissions` | каталог прав, `permission:roles.view` (200 / 401 / 403) |
+| GET | `/api/v1/roles/{role}/permissions` | права роли, `permission:roles.view` (200 / 401 / 403 / 404) |
+| PUT | `/api/v1/roles/{role}/permissions` | замена прав роли, `permission:roles.manage`, аудит `role.permissions.updated` (200 / 401 / 403 / 404 / 422) |
+| GET | `/api/v1/menu` | дерево меню, публичный (Bearer опционален), фильтр по правам (200) |
+| GET | `/api/v1/menu-items` | список пунктов меню, `permission:menu.manage` (200 / 401 / 403) |
+| POST | `/api/v1/menu-items` | создание пункта, `permission:menu.manage` (201 / 401 / 403 / 422) |
+| PUT | `/api/v1/menu-items/{menuItem}` | обновление пункта, `permission:menu.manage`, `422` при цикле (200 / 401 / 403 / 404 / 422) |
+| DELETE | `/api/v1/menu-items/{menuItem}` | мягкое удаление, `permission:menu.manage`, `409` если есть дети (204 / 401 / 403 / 404 / 409) |
+| GET | `/api/v1/audit-logs` | журнал действий, `permission:audit.view`, фильтры + пагинация (200 / 401 / 403 / 422) |
 
 Версия API — в пути. Контракт — `contracts/openapi.yaml`. Ошибки — `{"message": ...}`,
 ошибки валидации — `{"message": ..., "errors": {...}}`. Cookie-сессии не используются:
@@ -259,11 +286,41 @@ POST /api/v1/auth/token
 - Модели приложения `App\Models\Role` / `App\Models\Permission` наследуют модели
   пакета и добавляют `SoftDeletes` (требование проекта); подключены через
   `config/permission.php` → `models.role` / `models.permission`.
-- Права (`permissions`) в текущем наборе не используются — роли достаточно.
-  Granular-права добавляются тем же сидером/через `Permission::findOrCreate()`.
-- Роуты на группы по ролям **пока не разделены**: защита проставляется точечно
-  middleware'ом там, где это требуется бизнес-логикой (сейчас — назначение роли
-  и блокировка пользователя).
+- **Каталог прав — enum `App\Support\Auth\Permission`** (`users.view`,
+  `users.create`, `users.update`, `users.delete`, `users.block`, `roles.view`,
+  `roles.manage`, `audit.view`, `menu.manage`). Enum — источник истины: валидация
+  запросов и контракт опираются на `Permission::values()`, а записи в таблице
+  `permissions` накатывает `PermissionSeeder` (вызывается из `RoleSeeder`).
+- **Права роли — данные, а не код**: меняются через
+  `PUT /api/v1/roles/{role}/permissions` (`RolePermissionService::sync()`).
+  После `syncPermissions` обязательно сбрасывается кэш spatie
+  (`PermissionRegistrar::forgetCachedPermissions()`), иначе следующий запрос
+  отработает по устаревшему набору прав.
+- Маршруты закрыты правами `permission:*`, а не `role:admin`. Пользователь без
+  права получает **403**; отсутствие токена — **401**.
+- `UserResource` отдаёт `permissions` (имена прав роли, отсортированы) — клиент
+  скрывает недоступные разделы по данным, а не по имени роли.
+
+## 🧭 Меню (menu_items)
+
+- Одно меню на систему: таблица `menu_items`, дерево через `parent_id`
+  (`null` — корень), без отдельной таблицы `menus`. Поля: `label`, `icon`,
+  `route_name` или `url` (взаимно исключаются), `sort_order`, `permission`
+  (право из каталога или `null` — доступен любому вошедшему), `requires_auth`
+  (`false` — пункт виден анониму).
+- `GET /api/v1/menu` — **публичный** маршрут (без `auth:sanctum`): пользователь
+  резолвится опционально (`$request->user('sanctum')`). `MenuService::treeFor()`
+  строит дерево и фильтрует по правам: гость видит только `requires_auth = false`;
+  вошедший — пункты без права и пункты по своим правам. Ветка скрывается целиком,
+  если родитель недоступен; пустая группа без ссылки и детей скрывается.
+- CRUD `/api/v1/menu-items` под `menu.manage`: `MenuItemService::assertNoCycle()`
+  запрещает делать родителем потомка (`MenuItemCycleException` → 422, поле
+  `parent_id`); удаление пункта с детьми — `MenuItemHasChildrenException` → 409.
+  Пункты удаляются мягко (`SoftDeletes`).
+- Иконки хранятся строками `mdi:*`; whitelist иконок живёт на клиенте
+  (`frontend/admin/src/icons.ts`), неизвестная иконка не ломает навигацию.
+- Действия пишутся в аудит: `menu_item.created` / `menu_item.updated` /
+  `menu_item.deleted`.
 
 ## 🚫 Блокировка пользователя
 
@@ -295,19 +352,21 @@ POST /api/v1/auth/token
 - Коды действий — enum `App\Support\Audit\AuditAction` (`user.created`,
   `user.updated`, `user.deleted`, `user.role.assigned`, `user.blocked`,
   `user.unblocked`, `user.authenticated`, `user.logout`, `role.created`,
-  `role.updated`, `role.deleted`). Новый код
+  `role.updated`, `role.deleted`, `role.permissions.updated`,
+  `menu_item.created`, `menu_item.updated`, `menu_item.deleted`). Новый код
   добавляется в enum, в фильтр `action` контракта и в тесты.
 - `properties` — **белый список** (`from`, `to`, `fields`, `name`, `role`,
   `device_name`); пароли, токены и произвольные поля туда не попадают.
+  `from`/`to` могут быть плоскими списками строк (например, `role.permissions.updated`).
 - Контекст запроса (исполнитель, роль, маршрут, IP, user-agent, `X-Request-Id`,
   статус) собирается в `AuditContextData` из request-скоупа — Action про HTTP
   не знает. В консоли и очередях контекст пустой, запись всё равно создаётся.
 - После записи в БД событие best-effort уходит в Kafka-топик `audit-events`
   (`config/kafka.php` → `KAFKA_TOPIC_AUDIT_EVENTS`); недоступность брокера
   **не** ломает запрос.
-- Чтение — `GET /api/v1/audit-logs`, только роль `admin`; фильтры
+- Чтение — `GET /api/v1/audit-logs`, `permission:audit.view`; фильтры
   `causer_id`, `subject` + `subject_id`, `action`, `from`/`to`, пагинация.
-  Наружу отдаётся алиас субъекта (`user`, `role`), а не FQCN модели.
+  Наружу отдаётся алиас субъекта (`user`, `role`, `menu_item`), а не FQCN модели.
 
 ## 📝 Правила для агентов
 - Все команды — внутри контейнера: `docker compose -f infra/docker-compose.yml exec core ...` или `.\dev.ps1 ...`.

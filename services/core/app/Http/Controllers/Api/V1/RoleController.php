@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Roles\CreateRoleAction;
 use App\Actions\Roles\DeleteRoleAction;
+use App\Actions\Roles\GetRolePermissionsAction;
 use App\Actions\Roles\ListRolesAction;
 use App\Actions\Roles\UpdateRoleAction;
+use App\Actions\Roles\UpdateRolePermissionsAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Roles\StoreRoleRequest;
+use App\Http\Requests\Roles\UpdateRolePermissionsRequest;
 use App\Http\Requests\Roles\UpdateRoleRequest;
 use App\Http\Resources\RoleResource;
 use App\Models\Role;
@@ -63,5 +66,28 @@ class RoleController extends Controller
         $action->handle($role);
 
         return response()->noContent();
+    }
+
+    /**
+     * GET /api/v1/roles/{role}/permissions — набор прав роли.
+     */
+    public function permissions(Role $role, GetRolePermissionsAction $action): JsonResponse
+    {
+        return response()->json([
+            'data' => $action->handle($role),
+        ]);
+    }
+
+    /**
+     * PUT /api/v1/roles/{role}/permissions — заменить набор прав роли.
+     */
+    public function updatePermissions(UpdateRolePermissionsRequest $request, Role $role, UpdateRolePermissionsAction $action): JsonResponse
+    {
+        /** @var list<string> $permissions */
+        $permissions = $request->validated()['permissions'];
+
+        return response()->json([
+            'data' => $action->handle($role, $permissions),
+        ]);
     }
 }

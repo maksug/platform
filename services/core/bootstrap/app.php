@@ -1,6 +1,8 @@
 <?php
 
 use App\Exceptions\InvalidCredentialsException;
+use App\Exceptions\MenuItemCycleException;
+use App\Exceptions\MenuItemHasChildrenException;
 use App\Exceptions\RoleInUseException;
 use App\Exceptions\SelfBlockException;
 use App\Exceptions\UserBlockedException;
@@ -101,6 +103,21 @@ return Application::configure(basePath: dirname(__DIR__))
         // Заблокированная учётка не проходит вход даже с верным паролем.
         $exceptions->render(function (UserBlockedException $e, Request $request) {
             return response()->json(['message' => __($e->translationKey())], 403);
+        });
+
+        // Пункт меню с дочерними нельзя удалить: поддерево повисло бы без родителя.
+        $exceptions->render(function (MenuItemHasChildrenException $e, Request $request) {
+            return response()->json(['message' => __($e->translationKey())], 409);
+        });
+
+        // Родитель — потомок пункта: в дереве меню появился бы цикл.
+        $exceptions->render(function (MenuItemCycleException $e, Request $request) {
+            $message = __($e->translationKey());
+
+            return response()->json([
+                'message' => $message,
+                'errors' => ['parent_id' => [$message]],
+            ], 422);
         });
 
         // 401 и 403 приходят от фреймворка и spatie на английском: отдаём

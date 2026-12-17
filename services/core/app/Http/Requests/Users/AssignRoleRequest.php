@@ -11,9 +11,13 @@ use Illuminate\Validation\Rule;
  */
 class AssignRoleRequest extends FormRequest
 {
+    /**
+     * Доступ ограничивает middleware маршрута (`permission:roles.manage`),
+     * поэтому authorize() не дублирует проверку роли.
+     */
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('admin') ?? false;
+        return true;
     }
 
     /**

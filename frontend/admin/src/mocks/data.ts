@@ -1,4 +1,32 @@
-import type { AuditLog, Role, User } from '@/api/types'
+import type {
+    AuditLog,
+    MenuItem,
+    Permission,
+    PermissionName,
+    Role,
+    User,
+} from '@/api/types'
+
+/** Полный каталог прав — совпадает с enum `App\Support\Auth\Permission`. */
+export const allPermissions: PermissionName[] = [
+    'audit.view',
+    'menu.manage',
+    'roles.manage',
+    'roles.view',
+    'users.block',
+    'users.create',
+    'users.delete',
+    'users.update',
+    'users.view',
+]
+
+export const demoPermissions: Permission[] = allPermissions.map((name, index) => ({
+    id: index + 1,
+    name,
+    guard_name: 'web',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+}))
 
 /**
  * Данные для MSW-моков. Имитируют ответ Laravel: id целые, даты ISO-8601,
@@ -11,6 +39,95 @@ export const demoRoles: Role[] = [
     { id: 3, name: 'editor', guard_name: 'web', created_at: '2026-01-05T10:00:00Z', updated_at: '2026-01-05T10:00:00Z' },
 ]
 
+/** Права ролей в моках: admin — всё, editor — только просмотр пользователей. */
+export const demoRolePermissions: Record<string, PermissionName[]> = {
+    admin: [...allPermissions],
+    editor: ['users.view'],
+    user: [],
+}
+
+/** Плоский список пунктов меню — как отдаёт GET /api/v1/menu-items. */
+export const demoMenuItems: MenuItem[] = [
+    {
+        id: 1,
+        parent_id: null,
+        label: 'Панель',
+        icon: 'mdi:view-dashboard',
+        route_name: 'dashboard',
+        url: null,
+        sort_order: 10,
+        permission: null,
+        requires_auth: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 2,
+        parent_id: null,
+        label: 'Пользователи',
+        icon: 'mdi:account-group',
+        route_name: 'users',
+        url: null,
+        sort_order: 20,
+        permission: 'users.view',
+        requires_auth: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 3,
+        parent_id: null,
+        label: 'Роли',
+        icon: 'mdi:shield-account',
+        route_name: 'roles',
+        url: null,
+        sort_order: 30,
+        permission: 'roles.view',
+        requires_auth: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 4,
+        parent_id: null,
+        label: 'Права',
+        icon: 'mdi:key-outline',
+        route_name: 'permissions',
+        url: null,
+        sort_order: 40,
+        permission: 'roles.view',
+        requires_auth: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 5,
+        parent_id: null,
+        label: 'Журнал действий',
+        icon: 'mdi:history',
+        route_name: 'audit-logs',
+        url: null,
+        sort_order: 50,
+        permission: 'audit.view',
+        requires_auth: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 6,
+        parent_id: null,
+        label: 'Меню',
+        icon: 'mdi:menu',
+        route_name: 'menu',
+        url: null,
+        sort_order: 60,
+        permission: 'menu.manage',
+        requires_auth: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+]
+
 export const demoUsers: User[] = [
     {
         id: 1,
@@ -18,6 +135,7 @@ export const demoUsers: User[] = [
         email: 'anna@example.com',
         email_verified_at: '2026-01-10T09:00:00Z',
         role: 'admin',
+        permissions: [...allPermissions],
         blocked: false,
         created_at: '2026-01-01T09:00:00Z',
         updated_at: '2026-02-14T12:30:00Z',
@@ -28,6 +146,7 @@ export const demoUsers: User[] = [
         email: 'boris@example.com',
         email_verified_at: null,
         role: 'user',
+        permissions: [],
         blocked: false,
         created_at: '2026-01-04T11:20:00Z',
         updated_at: '2026-01-04T11:20:00Z',
@@ -38,6 +157,7 @@ export const demoUsers: User[] = [
         email: 'vera@example.com',
         email_verified_at: '2026-01-20T15:45:00Z',
         role: 'editor',
+        permissions: ['users.view'],
         blocked: false,
         created_at: '2026-01-15T08:05:00Z',
         updated_at: '2026-03-02T18:10:00Z',
@@ -48,6 +168,7 @@ export const demoUsers: User[] = [
         email: 'dmitry@example.com',
         email_verified_at: '2026-02-01T07:30:00Z',
         role: 'user',
+        permissions: [],
         blocked: true,
         created_at: '2026-02-01T07:25:00Z',
         updated_at: '2026-03-03T09:15:00Z',
@@ -58,6 +179,7 @@ export const demoUsers: User[] = [
         email: 'elena@example.com',
         email_verified_at: null,
         role: 'user',
+        permissions: [],
         blocked: false,
         created_at: '2026-02-19T19:40:00Z',
         updated_at: '2026-02-19T19:40:00Z',
@@ -74,6 +196,7 @@ export const demoAccount = {
         email: 'admin@example.com',
         email_verified_at: '2026-01-01T00:00:00Z',
         role: 'admin',
+        permissions: [...allPermissions],
         blocked: false,
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',

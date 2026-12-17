@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 
 import { fetchMe, issueToken, revokeToken, type LoginPayload } from '@/api/auth'
 import { getToken, setToken } from '@/api/http'
-import type { User } from '@/api/types'
+import type { PermissionName, User } from '@/api/types'
 import { defineStore } from 'pinia'
 
 /**
@@ -21,6 +21,8 @@ export const useAuthStore = defineStore('auth', () => {
     const sessionExpired = ref(false)
 
     const isAuthenticated = computed(() => token.value !== null)
+    /** Права текущего пользователя из его роли (приходят в /me и /auth/token). */
+    const permissions = computed<PermissionName[]>(() => user.value?.permissions ?? [])
     const initials = computed(() =>
         (user.value?.name ?? '')
             .split(' ')
@@ -29,6 +31,11 @@ export const useAuthStore = defineStore('auth', () => {
             .map((part) => part[0]?.toUpperCase() ?? '')
             .join(''),
     )
+
+    /** Есть ли право у пользователя. До загрузки профиля прав нет. */
+    function can(permission: PermissionName): boolean {
+        return permissions.value.includes(permission)
+    }
 
     /** Локальный разрыв сессии: токен на сервере не трогаем. */
     function invalidate({ expired = true }: { expired?: boolean } = {}): void {
@@ -80,9 +87,11 @@ export const useAuthStore = defineStore('auth', () => {
         token,
         user,
         initials,
+        permissions,
         profileLoading,
         sessionExpired,
         isAuthenticated,
+        can,
         login,
         logout,
         invalidate,
