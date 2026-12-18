@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-18
+
+### Добавлено
+- Право `help.manage` в каталоге `PermissionName`.
+- `GET /api/v1/help` — каталог опубликованных статей помощи (без тела), поиск `search`; доступен любому вошедшему.
+- `GET /api/v1/help/context/{context}` — контекстная подсказка по ключу элемента (`404`, если статьи нет).
+- `GET /api/v1/help/{slug}` — одна опубликованная статья с телом в Markdown (`404` для черновика или неизвестного slug).
+- `GET/POST /api/v1/help-articles`, `GET/PUT/DELETE /api/v1/help-articles/{helpArticle}` — CRUD статей (требует `help.manage`), аудит `help_article.created/updated/deleted`; `slug` и `context_key` уникальны среди непомеченных удалёнными; `GET` по ID отдаёт статью вместе с черновиком.
+- Схемы `HelpArticle`, `HelpArticleSummary`, `HelpArticleEnvelope`, `HelpArticleListResponse`, `HelpArticleCreateRequest`, `HelpArticleUpdateRequest`; параметр `HelpArticleId`; тег `help`.
+- Коды журнала аудита `help_article.created`, `help_article.updated`, `help_article.deleted`; фильтр `subject` — добавлен `help_article`.
+
 ## [0.9.0] — 2026-12-17
 
 ### Добавлено

@@ -24,6 +24,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(RoleSeeder::class);
         $this->call(MenuItemSeeder::class);
+        $this->call(HelpArticleSeeder::class);
 
         $this->seedAdmin();
     }

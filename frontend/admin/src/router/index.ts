@@ -5,6 +5,8 @@ import AdminLayout from '@/layouts/AdminLayout.vue'
 import AuditLogsPage from '@/pages/AuditLogsPage.vue'
 import DashboardPage from '@/pages/DashboardPage.vue'
 import ForbiddenPage from '@/pages/ForbiddenPage.vue'
+import HelpEditPage from '@/pages/HelpEditPage.vue'
+import HelpPage from '@/pages/HelpPage.vue'
 import LoginPage from '@/pages/LoginPage.vue'
 import MenuPage from '@/pages/MenuPage.vue'
 import NotFoundPage from '@/pages/NotFoundPage.vue'
@@ -70,6 +72,24 @@ const router = createRouter({
                     name: 'audit-logs',
                     component: AuditLogsPage,
                     meta: { title: 'Журнал действий', permission: 'audit.view' },
+                },
+                {
+                    path: 'help',
+                    name: 'help',
+                    component: HelpPage,
+                    meta: { title: 'Помощь' },
+                },
+                {
+                    path: 'help/:slug',
+                    name: 'help-article',
+                    component: HelpPage,
+                    meta: { title: 'Помощь' },
+                },
+                {
+                    path: 'help-edit',
+                    name: 'help-edit',
+                    component: HelpEditPage,
+                    meta: { title: 'Редактор помощи', permission: 'help.manage' },
                 },
                 {
                     path: 'forbidden',

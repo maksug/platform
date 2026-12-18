@@ -26,6 +26,9 @@ Vue 3 + TypeScript + Vuetify 4 + Vite, запускается в Docker-конт
 
 # Генерация типов из контракта
 .\dev.ps1 npm admin run generate:api
+
+# Пересобрать список всех иконок MDI для пикера (после обновления @mdi/js)
+.\dev.ps1 npm admin run generate:icons
 ```
 
 ## Структура
@@ -40,12 +43,15 @@ Vue 3 + TypeScript + Vuetify 4 + Vite, запускается в Docker-конт
 | `src/api/users.ts` | fetchUsers (пока моки; эндпоинт в разработке) |
 | `src/api/permissions.ts` | каталог прав, права роли, сохранение матрицы |
 | `src/api/menu.ts` | дерево меню и CRUD пунктов меню |
+| `src/api/help.ts` | каталог/статьи помощи, контекстные подсказки, CRUD редактора |
 | `src/api/types.ts` | алиасы типов из контракта |
 | `src/mocks/handlers.ts` | MSW-моки (по формату контракта) |
 | `src/mocks/browser.ts` | регистрация сервисного воркера |
 | `src/stores/auth.ts` | pinia-стор сессии (токен, профиль) |
 | `src/router/index.ts` | маршруты + guard авторизации |
-| `src/plugins/vuetify.ts` | тема, SVG-иконки MDI, locale, дефолты |
+| `src/plugins/vuetify.ts` | тема, шрифтовые иконки MDI (`@mdi/font`), locale, дефолты |
+| `src/icons.ts` | иконки MDI как CSS-классы, `resolveMenuIcon` |
+| `src/menuIconNames.ts` | список всех имён иконок MDI (генерируется `generate:icons`) |
 | `src/layouts/AdminLayout.vue` | v-app + AppBar + NavDrawer |
 | `src/components/layout/AdminNav.vue` | навигация из `GET /api/v1/menu` (дерево) |
 | `src/components/layout/NavTree.vue` | рекурсивный рендер узлов меню |
@@ -54,7 +60,13 @@ Vue 3 + TypeScript + Vuetify 4 + Vite, запускается в Docker-конт
 | `src/pages/UsersPage.vue` | таблица пользователей с поиском |
 | `src/pages/RolesPage.vue` | CRUD ролей |
 | `src/pages/PermissionsPage.vue` | матрица роль × право |
-| `src/pages/MenuPage.vue` | редактор пунктов меню (дерево) |
+| `src/pages/MenuPage.vue` | редактор пунктов меню (дерево, фильтр по роли + предпросмотр) |
+| `src/components/menu/MenuPreviewTree.vue` | дерево меню для предпросмотра под роль |
+| `src/components/icons/IconPicker.vue` | выбор иконки из всех MDI (модальное окно) |
+| `src/pages/HelpPage.vue` | каталог помощи (`/help`) и статья (`/help/:slug`) |
+| `src/pages/HelpEditPage.vue` | редактор статей (`/help-edit`, право `help.manage`) |
+| `src/components/help/MarkdownView.vue` | рендер Markdown (marked + DOMPurify) |
+| `src/components/help/HelpHint.vue` | контекстная подсказка по `context_key` |
 | `src/pages/ForbiddenPage.vue` | 403 (нет права на раздел) |
 | `src/pages/NotFoundPage.vue` | 404 (v-empty-state) |
 | `vite.config.ts` | Vite (host 0.0.0.0, polling для bind-mount Windows) |

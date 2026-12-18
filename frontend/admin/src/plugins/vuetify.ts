@@ -1,10 +1,11 @@
 // vite-plugin-vuetify добавляет стили используемых компонентов сам; здесь
 // только база: reset/variables (core), сетка и utility-классы (ma-4, d-flex).
+import '@mdi/font/css/materialdesignicons.css'
 import 'vuetify/styles/core'
 import 'vuetify/styles/utilities'
 
 import { createVuetify } from 'vuetify'
-import { aliases, mdi } from 'vuetify/iconsets/mdi-svg'
+import { aliases, mdi } from 'vuetify/iconsets/mdi'
 import { ru } from 'vuetify/locale'
 
 /**

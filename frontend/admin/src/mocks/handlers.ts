@@ -1,10 +1,11 @@
 import { HttpResponse, http } from 'msw'
 
-import type { MenuItem, MenuNode, PermissionName } from '@/api/types'
+import type { HelpArticle, MenuItem, MenuNode, PermissionName } from '@/api/types'
 import {
     allPermissions,
     demoAccount,
     demoAuditLogs,
+    demoHelpArticles,
     demoMenuItems,
     demoPermissions,
     demoRolePermissions,
@@ -48,10 +49,12 @@ let rolePermissions: Record<string, PermissionName[]> = Object.fromEntries(
     Object.entries(demoRolePermissions).map(([role, names]) => [role, [...names]]),
 )
 let menuItems: MenuItem[] = demoMenuItems.map((item) => ({ ...item }))
+let helpArticles: HelpArticle[] = demoHelpArticles.map((article) => ({ ...article }))
 
 let nextUserId = Math.max(0, ...users.map((u) => u.id)) + 1
 let nextRoleId = Math.max(0, ...roles.map((r) => r.id)) + 1
 let nextMenuItemId = Math.max(0, ...menuItems.map((item) => item.id)) + 1
+let nextHelpArticleId = Math.max(0, ...helpArticles.map((article) => article.id)) + 1
 
 function nowIso(): string {
     return new Date().toISOString()
@@ -957,6 +960,240 @@ export const handlers = [
             subjectId: removed.id,
             properties: { name: removed.label },
             route: 'api.v1.menu-items.destroy',
+            statusCode: 204,
+        })
+
+        return new HttpResponse(null, { status: 204 })
+    }),
+
+    /* -----------------------------------------------------------------------
+     * Help: чтение (auth:sanctum) и редактор (permission:help.manage)
+     * -------------------------------------------------------------------- */
+
+    http.get(`${api}/help`, ({ request }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const url = new URL(request.url)
+        const search = url.searchParams.get('search')?.trim().toLowerCase() ?? ''
+
+        const published = helpArticles
+            .filter((article) => article.is_published)
+            .filter(
+                (article) =>
+                    search === '' ||
+                    article.title.toLowerCase().includes(search) ||
+                    article.slug.toLowerCase().includes(search),
+            )
+            .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+            .map(({ content: _content, ...summary }) => summary)
+
+        return HttpResponse.json({ data: published })
+    }),
+
+    // Конкретный сегмент /help/context/:context регистрируется до /help/:slug.
+    http.get(`${api}/help/context/:context`, ({ request, params }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const article = helpArticles.find(
+            (item) => item.context_key === params.context && item.is_published,
+        )
+
+        return article ? HttpResponse.json({ data: article }) : notFound()
+    }),
+
+    http.get(`${api}/help/:slug`, ({ request, params }) => {
+        if (!isAuthorized(request)) {
+            return unauthorized()
+        }
+
+        const article = helpArticles.find(
+            (item) => item.slug === params.slug && item.is_published,
+        )
+
+        return article ? HttpResponse.json({ data: article }) : notFound()
+    }),
+
+    http.get(`${api}/help-articles`, ({ request }) => {
+        if (!isAuthorized(request) || !demoAccount.user.permissions.includes('help.manage')) {
+            return unauthorized()
+        }
+
+        const all = [...helpArticles]
+            .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+            .map(({ content: _content, ...summary }) => summary)
+
+        return HttpResponse.json({ data: all })
+    }),
+
+    http.get(`${api}/help-articles/:id`, ({ request, params }) => {
+        if (!isAuthorized(request) || !demoAccount.user.permissions.includes('help.manage')) {
+            return unauthorized()
+        }
+
+        const article = helpArticles.find((item) => item.id === Number(params.id))
+
+        return article ? HttpResponse.json({ data: article }) : notFound()
+    }),
+
+    http.post(`${api}/help-articles`, async ({ request }) => {
+        if (!isAuthorized(request) || !demoAccount.user.permissions.includes('help.manage')) {
+            return unauthorized()
+        }
+
+        const body = (await request.json().catch(() => ({}))) as {
+            slug?: string
+            title?: string
+            content?: string
+            context_key?: string | null
+            sort_order?: number
+            is_published?: boolean
+        }
+
+        const slug = body.slug?.trim() ?? ''
+        if (slug === '' || !body.title || !body.content) {
+            return validationError('slug', 'Заполните slug, заголовок и содержание.')
+        }
+        if (helpArticles.some((article) => article.slug === slug)) {
+            return validationError('slug', 'Статья с таким slug уже существует.')
+        }
+        if (
+            body.context_key &&
+            helpArticles.some((article) => article.context_key === body.context_key)
+        ) {
+            return validationError('context_key', 'Другая статья уже привязана к этому контексту.')
+        }
+
+        const timestamp = nowIso()
+        const created: HelpArticle = {
+            id: nextHelpArticleId++,
+            slug,
+            title: body.title,
+            content: body.content,
+            context_key: body.context_key ?? null,
+            sort_order: typeof body.sort_order === 'number' ? body.sort_order : 0,
+            is_published: body.is_published ?? true,
+            created_at: timestamp,
+            updated_at: timestamp,
+        }
+
+        helpArticles = [...helpArticles, created]
+
+        logAudit({
+            action: 'help_article.created',
+            subjectType: 'help_article',
+            subjectId: created.id,
+            properties: { name: created.title },
+            route: 'api.v1.help-articles.store',
+            statusCode: 201,
+        })
+
+        return HttpResponse.json({ data: created }, { status: 201 })
+    }),
+
+    http.put(`${api}/help-articles/:id`, async ({ request, params }) => {
+        if (!isAuthorized(request) || !demoAccount.user.permissions.includes('help.manage')) {
+            return unauthorized()
+        }
+
+        const index = helpArticles.findIndex((article) => article.id === Number(params.id))
+        if (index === -1) {
+            return notFound()
+        }
+
+        const current = helpArticles[index]
+        const body = (await request.json().catch(() => ({}))) as {
+            slug?: string
+            title?: string
+            content?: string
+            context_key?: string | null
+            sort_order?: number
+            is_published?: boolean
+        }
+
+        const slug = body.slug === undefined ? current.slug : body.slug.trim()
+        if (slug === '') {
+            return validationError('slug', 'Slug не может быть пустым.')
+        }
+        if (helpArticles.some((article) => article.slug === slug && article.id !== current.id)) {
+            return validationError('slug', 'Статья с таким slug уже существует.')
+        }
+        if (
+            body.context_key &&
+            helpArticles.some(
+                (article) => article.context_key === body.context_key && article.id !== current.id,
+            )
+        ) {
+            return validationError('context_key', 'Другая статья уже привязана к этому контексту.')
+        }
+
+        const next: HelpArticle = {
+            ...current,
+            slug,
+            title: body.title === undefined ? current.title : body.title,
+            content: body.content === undefined ? current.content : body.content,
+            context_key: body.context_key === undefined ? current.context_key : body.context_key,
+            sort_order:
+                body.sort_order === undefined ? current.sort_order : Number(body.sort_order) || 0,
+            is_published: body.is_published === undefined ? current.is_published : body.is_published,
+            updated_at: nowIso(),
+        }
+
+        const changedFields: string[] = []
+        const tracked: (keyof HelpArticle)[] = [
+            'slug',
+            'title',
+            'content',
+            'context_key',
+            'sort_order',
+            'is_published',
+        ]
+        for (const field of tracked) {
+            if (current[field] !== next[field]) {
+                changedFields.push(field)
+            }
+        }
+
+        if (changedFields.length === 0) {
+            return HttpResponse.json({ data: current })
+        }
+
+        helpArticles = helpArticles.map((article, i) => (i === index ? next : article))
+
+        logAudit({
+            action: 'help_article.updated',
+            subjectType: 'help_article',
+            subjectId: next.id,
+            properties: { fields: changedFields },
+            route: 'api.v1.help-articles.update',
+            statusCode: 200,
+        })
+
+        return HttpResponse.json({ data: next })
+    }),
+
+    http.delete(`${api}/help-articles/:id`, ({ request, params }) => {
+        if (!isAuthorized(request) || !demoAccount.user.permissions.includes('help.manage')) {
+            return unauthorized()
+        }
+
+        const index = helpArticles.findIndex((article) => article.id === Number(params.id))
+        if (index === -1) {
+            return notFound()
+        }
+
+        const removed = helpArticles[index]
+        helpArticles = helpArticles.filter((article) => article.id !== removed.id)
+
+        logAudit({
+            action: 'help_article.deleted',
+            subjectType: 'help_article',
+            subjectId: removed.id,
+            properties: { name: removed.title },
+            route: 'api.v1.help-articles.destroy',
             statusCode: 204,
         })
 

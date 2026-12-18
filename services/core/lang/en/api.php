@@ -35,6 +35,14 @@ return [
         'cycle' => 'The parent cannot be a sub-item of this item.',
     ],
 
+    'help' => [
+        'not_found' => 'Help article not found.',
+        'slug_format' => 'The slug may contain lowercase letters, digits and hyphens.',
+        'slug_taken' => 'An article with this slug already exists.',
+        'context_format' => 'The context may contain letters, digits, dot, underscore and hyphen.',
+        'context_taken' => 'Another article is already bound to this context.',
+    ],
+
     'user' => [
         'self_block' => 'You cannot block your own account.',
         'blocked' => 'The account is blocked.',

@@ -4,13 +4,19 @@ import type { DataTableHeader } from 'vuetify'
 
 import { ApiError } from '@/api/http'
 import { createMenuItem, deleteMenuItem, fetchMenuItems, updateMenuItem } from '@/api/menu'
-import { fetchPermissions } from '@/api/permissions'
+import { fetchPermissions, fetchRolePermissions } from '@/api/permissions'
+import { fetchRoles } from '@/api/roles'
 import type {
     MenuItem,
     MenuItemCreateRequest,
+    MenuNode,
     Permission,
     PermissionName,
+    Role,
 } from '@/api/types'
+import HelpHint from '@/components/help/HelpHint.vue'
+import IconPicker from '@/components/icons/IconPicker.vue'
+import MenuPreviewTree from '@/components/menu/MenuPreviewTree.vue'
 import {
     mdiDeleteOutline,
     mdiPencilOutline,
@@ -21,8 +27,155 @@ import {
 
 const items = ref<MenuItem[]>([])
 const catalog = ref<Permission[]>([])
+const roles = ref<Role[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+
+/* -------------------------------------------------------------------------
+ * Фильтр по роли: показываем меню так, как его увидит пользователь роли.
+ * Правила совпадают с MenuService на сервере: requires_auth=false видят все,
+ * пункт с permission — только при наличии права, ветка скрывается вместе с
+ * родителем, пустая группа без ссылки и детей не показывается.
+ * ---------------------------------------------------------------------- */
+
+const selectedRoleId = ref<number | null>(null)
+const selectedRole = computed(
+    () => roles.value.find((role) => role.id === selectedRoleId.value) ?? null,
+)
+const rolePermissions = ref<PermissionName[] | null>(null)
+const roleLoading = ref(false)
+const roleError = ref<string | null>(null)
+
+const roleFilterActive = computed(
+    () => selectedRoleId.value !== null && rolePermissions.value !== null,
+)
+
+function isItemVisibleForRole(item: MenuItem, permissions: PermissionName[]): boolean {
+    if (!item.requires_auth) {
+        return true
+    }
+    if (item.permission === null) {
+        return true
+    }
+
+    return permissions.includes(item.permission)
+}
+
+const visibleIds = computed<Set<number> | null>(() => {
+    if (!roleFilterActive.value) {
+        return null
+    }
+
+    const permissions = rolePermissions.value ?? []
+    const visible = new Set<number>()
+
+    // Пункт виден, только если виден его родитель (порядок списка не важен).
+    let changed = true
+    while (changed) {
+        changed = false
+        for (const item of items.value) {
+            if (visible.has(item.id) || !isItemVisibleForRole(item, permissions)) {
+                continue
+            }
+            if (item.parent_id !== null && !visible.has(item.parent_id)) {
+                continue
+            }
+            visible.add(item.id)
+            changed = true
+        }
+    }
+
+    // Пустые группы (без ссылки и видимых детей) скрываются, в т.ч. вложенные.
+    changed = true
+    while (changed) {
+        changed = false
+        const parentsWithChildren = new Set<number>()
+        for (const item of items.value) {
+            if (visible.has(item.id) && item.parent_id !== null) {
+                parentsWithChildren.add(item.parent_id)
+            }
+        }
+        for (const item of items.value) {
+            if (
+                visible.has(item.id) &&
+                !parentsWithChildren.has(item.id) &&
+                item.route_name === null &&
+                item.url === null
+            ) {
+                visible.delete(item.id)
+                changed = true
+            }
+        }
+    }
+
+    return visible
+})
+
+const displayedItems = computed(() => {
+    const visible = visibleIds.value
+
+    return visible === null ? items.value : items.value.filter((item) => visible.has(item.id))
+})
+
+const previewTree = computed<MenuNode[]>(() => {
+    if (!roleFilterActive.value) {
+        return []
+    }
+
+    const visible = visibleIds.value ?? new Set<number>()
+    const childrenOf = new Map<number | null, MenuItem[]>()
+
+    for (const item of items.value) {
+        if (!visible.has(item.id)) {
+            continue
+        }
+        const siblings = childrenOf.get(item.parent_id) ?? []
+        siblings.push(item)
+        childrenOf.set(item.parent_id, siblings)
+    }
+
+    const build = (parentId: number | null): MenuNode[] =>
+        (childrenOf.get(parentId) ?? []).map((item) => ({
+            id: item.id,
+            label: item.label,
+            icon: item.icon,
+            route_name: item.route_name,
+            url: item.url,
+            permission: item.permission,
+            requires_auth: item.requires_auth,
+            children: build(item.id),
+        }))
+
+    return build(null)
+})
+
+watch(selectedRoleId, async (roleId) => {
+    rolePermissions.value = null
+    roleError.value = null
+
+    if (roleId == null) {
+        return
+    }
+
+    roleLoading.value = true
+    try {
+        const names = await fetchRolePermissions(roleId)
+        if (selectedRoleId.value === roleId) {
+            rolePermissions.value = names
+        }
+    } catch (catched) {
+        if (selectedRoleId.value === roleId) {
+            roleError.value =
+                catched instanceof ApiError
+                    ? catched.message
+                    : 'Не удалось загрузить права роли'
+        }
+    } finally {
+        if (selectedRoleId.value === roleId) {
+            roleLoading.value = false
+        }
+    }
+})
 
 const headers: DataTableHeader[] = [
     { title: 'Пункт', key: 'label' },
@@ -106,6 +259,21 @@ async function load(): Promise<void> {
             catched instanceof ApiError ? catched.message : 'Не удалось загрузить меню'
     } finally {
         loading.value = false
+    }
+
+    // Список ролей нужен только для фильтра: без права roles.view раздел
+    // меню продолжает работать, просто без выбора роли.
+    try {
+        const response = await fetchRoles({ per_page: 100 })
+        roles.value = response.data
+        if (
+            selectedRoleId.value !== null &&
+            !roles.value.some((role) => role.id === selectedRoleId.value)
+        ) {
+            selectedRoleId.value = null
+        }
+    } catch {
+        roles.value = []
     }
 }
 
@@ -314,11 +482,29 @@ function notify(text: string): void {
                 <div>
                     <v-card-title>Меню</v-card-title>
                     <v-card-subtitle>
-                        Пункты навигации и их вложенность; публичные и закрытые разделы
+                        <template v-if="roleFilterActive">
+                            Показано {{ displayedItems.length }} из {{ items.length }} пунктов —
+                            вид меню для роли «{{ selectedRole?.name }}»
+                        </template>
+                        <template v-else>
+                            Пункты навигации и их вложенность; публичные и закрытые разделы
+                        </template>
                     </v-card-subtitle>
                 </div>
 
                 <v-spacer />
+
+                <v-select
+                    v-model="selectedRoleId"
+                    :items="roles.map((role) => ({ title: role.name, value: role.id }))"
+                    label="Фильтр по роли"
+                    clearable
+                    hide-details
+                    density="compact"
+                    width="220"
+                    max-width="100%"
+                    :disabled="roles.length === 0 || loading"
+                />
 
                 <v-btn variant="tonal" :prepend-icon="mdiRefresh" :loading="loading" @click="load">
                     Обновить
@@ -339,9 +525,41 @@ function notify(text: string): void {
             :text="error"
         />
 
+        <v-card v-if="selectedRole !== null" variant="tonal" class="mx-4 mb-4">
+            <v-card-item>
+                <v-card-title class="text-subtitle-1">
+                    Предпросмотр меню для роли «{{ selectedRole.name }}»
+                </v-card-title>
+            </v-card-item>
+
+            <v-card-text>
+                <v-progress-linear v-if="roleLoading" indeterminate color="primary" />
+
+                <v-alert
+                    v-else-if="roleError"
+                    type="error"
+                    variant="tonal"
+                    density="compact"
+                    :text="roleError"
+                />
+
+                <v-list
+                    v-else-if="previewTree.length > 0"
+                    density="compact"
+                    nav
+                >
+                    <MenuPreviewTree :items="previewTree" />
+                </v-list>
+
+                <div v-else class="text-body-2 text-medium-emphasis">
+                    Для этой роли меню пустое
+                </div>
+            </v-card-text>
+        </v-card>
+
         <v-data-table
             :headers="headers"
-            :items="items"
+            :items="displayedItems"
             :loading="loading"
             :items-per-page="-1"
             hide-default-footer
@@ -353,7 +571,7 @@ function notify(text: string): void {
                     class="d-flex align-center ga-2"
                     :style="{ paddingLeft: `${depthOf(item) * 20}px` }"
                 >
-                    <v-icon size="small" color="primary">{{ resolveMenuIcon(item.icon) }}</v-icon>
+                    <v-icon size="small" color="primary" :icon="resolveMenuIcon(item.icon)" />
                     {{ item.label }}
                 </div>
             </template>
@@ -400,7 +618,13 @@ function notify(text: string): void {
 
             <template #no-data>
                 <div class="py-6 text-body-2 text-medium-emphasis">
-                    {{ loading ? 'Загрузка…' : 'Пунктов меню пока нет' }}
+                    {{
+                        loading
+                            ? 'Загрузка…'
+                            : roleFilterActive
+                              ? 'Для этой роли меню пустое'
+                              : 'Пунктов меню пока нет'
+                    }}
                 </div>
             </template>
         </v-data-table>
@@ -437,22 +661,25 @@ function notify(text: string): void {
                             :disabled="saving"
                         />
 
-                        <v-text-field
-                            v-model="form.icon"
-                            label="Иконка"
-                            hint="Например: mdi:history (см. whitelist в icons.ts)"
-                            persistent-hint
-                            :error-messages="fieldErrors.icon"
-                            :disabled="saving"
-                            class="mt-4"
-                        />
+                        <div class="d-flex align-center mt-4">
+                            <IconPicker
+                                :model-value="form.icon === '' ? null : form.icon"
+                                label="Иконка"
+                                hint="Выберите иконку из списка"
+                                :error-messages="fieldErrors.icon"
+                                :disabled="saving"
+                                class="flex-grow-1"
+                                @update:model-value="(value) => (form.icon = value ?? '')"
+                            />
+                            <HelpHint context="menu.icon" />
+                        </div>
 
                         <v-row class="mt-1">
                             <v-col cols="12" md="6">
                                 <v-text-field
                                     v-model="form.route_name"
                                     label="Имя маршрута"
-                                    hint="Например: users"
+                                    hint="Например: users; оба поля пусты — пункт-группа"
                                     persistent-hint
                                     :error-messages="fieldErrors.route_name"
                                     :disabled="saving"

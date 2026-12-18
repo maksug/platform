@@ -6,6 +6,7 @@ import { ApiError } from '@/api/http'
 import type { Role, User } from '@/api/types'
 import { assignUserRole, fetchRoles } from '@/api/roles'
 import { createUser, deleteUser, fetchUsers, setUserBlocked, updateUser } from '@/api/users'
+import HelpHint from '@/components/help/HelpHint.vue'
 import { useAuthStore } from '@/stores/auth'
 import {
     mdiAlertCircleOutline,
@@ -558,14 +559,19 @@ function notify(text: string): void {
         >
             <v-card :title="blockTarget?.blocked ? 'Снять блокировку?' : 'Заблокировать пользователя?'">
                 <v-card-text>
-                    <template v-if="blockTarget?.blocked">
-                        {{ blockTarget?.name }} ({{ blockTarget?.email }}) снова сможет войти.
-                        Отозванные токены не восстанавливаются — нужен повторный вход.
-                    </template>
-                    <template v-else>
-                        {{ blockTarget?.name }} ({{ blockTarget?.email }}) не сможет войти,
-                        а все его активные сессии и токены будут отозваны.
-                    </template>
+                    <div class="d-flex align-start">
+                        <div class="flex-grow-1">
+                            <template v-if="blockTarget?.blocked">
+                                {{ blockTarget?.name }} ({{ blockTarget?.email }}) снова сможет войти.
+                                Отозванные токены не восстанавливаются — нужен повторный вход.
+                            </template>
+                            <template v-else>
+                                {{ blockTarget?.name }} ({{ blockTarget?.email }}) не сможет войти,
+                                а все его активные сессии и токены будут отозваны.
+                            </template>
+                        </div>
+                        <HelpHint context="users.block" />
+                    </div>
                 </v-card-text>
 
                 <v-card-actions>

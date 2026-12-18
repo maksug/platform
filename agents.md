@@ -138,12 +138,13 @@ git rm -r --cached services/core
 - [x] Архитектура: монолит со слоем Services (Controllers → Actions → Services → Models).
 - [x] `GET /up` → 200, `GET /api/v1/me` без токена → 401.
 - [x] API v1: выдача и отзыв токена Sanctum, `/api/v1/me`, CORS через `FRONTEND_URL`.
-- [x] Контракт: `contracts/openapi.yaml` (0.9.0), `.spectral.yaml`, CI-линт.
+- [x] Контракт: `contracts/openapi.yaml` (0.10.0), `.spectral.yaml`, CI-линт.
 - [x] Экспорт OpenAPI из Laravel (Scramble), снимок `contracts/generated/openapi.json`, CI-сверка расхождений.
 - [x] Инструменты качества зелёные: Pest, Larastan level 6, Pint.
 - [x] Права: enum `Permission`, матрица роль×права через API, маршруты под `permission:*`, `User.permissions`.
 - [x] Меню: `menu_items` (дерево `parent_id`), публичный `GET /api/v1/menu`, CRUD `/api/v1/menu-items`, аудит.
 - [x] Админка: типы из контракта, `can()` в auth-сторе, guard по `meta.permission`, меню из API, страницы «Права» и «Меню», MSW-моки.
+- [x] Помощь: `help_articles` (Markdown, `context_key`, `is_published`), чтение для вошедших (`GET /help`, `/help/context/{context}`, `/help/{slug}`), редактор под `help.manage` (`/help-articles`, аудит), страницы «Помощь» и «Редактор помощи», контекстные подсказки `HelpHint`.
 - [x] Git-репозиторий в корне: ветка `main`, коммиты `b784454`, `fb974dc`.
 - [x] `.gitignore` в корне и в сервисе: `.env`, `.env.testing`, `vendor`, `node_modules` не попадают в индекс.
 - [x] Правила для агентов разнесены по уровням: корень, `services/core/agents.md`, `frontend/agents.md`.

@@ -32,6 +32,12 @@ export type MenuItemCreateRequest = components['schemas']['MenuItemCreateRequest
 export type MenuItemUpdateRequest = components['schemas']['MenuItemUpdateRequest']
 export type AuditLog = components['schemas']['AuditLog']
 export type AuditLogListResponse = components['schemas']['AuditLogListResponse']
+export type HelpArticle = components['schemas']['HelpArticle']
+export type HelpArticleSummary = components['schemas']['HelpArticleSummary']
+export type HelpArticleEnvelope = components['schemas']['HelpArticleEnvelope']
+export type HelpArticleListResponse = components['schemas']['HelpArticleListResponse']
+export type HelpArticleCreateRequest = components['schemas']['HelpArticleCreateRequest']
+export type HelpArticleUpdateRequest = components['schemas']['HelpArticleUpdateRequest']
 
 /**
  * Фильтры журнала выведены из операции контракта, а не переписаны руками:

@@ -41,6 +41,7 @@
                                 "user",
                                 "role",
                                 "menu_item",
+                                "help_article",
                                 null
                             ]
                         }
@@ -345,6 +346,343 @@
                 "responses": {
                     "204": {
                         "description": "No content"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/help": {
+            "get": {
+                "operationId": "v1.help.index",
+                "summary": "GET /api/v1/help \u2014 \u043a\u0430\u0442\u0430\u043b\u043e\u0433 \u043e\u043f\u0443\u0431\u043b\u0438\u043a\u043e\u0432\u0430\u043d\u043d\u044b\u0445 \u0441\u0442\u0430\u0442\u0435\u0439",
+                "tags": [
+                    "Help"
+                ],
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Array of `HelpArticleSummaryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/HelpArticleSummaryResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/help/context/{context}": {
+            "get": {
+                "operationId": "v1.help.context",
+                "summary": "GET /api/v1/help/context/{context} \u2014 \u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u0430\u044f \u043f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430 \u043f\u043e \u043a\u043b\u044e\u0447\u0443",
+                "tags": [
+                    "Help"
+                ],
+                "parameters": [
+                    {
+                        "name": "context",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`HelpArticleResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HelpArticleResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/help/{slug}": {
+            "get": {
+                "operationId": "v1.help.show",
+                "summary": "GET /api/v1/help/{slug} \u2014 \u043e\u0434\u043d\u0430 \u043e\u043f\u0443\u0431\u043b\u0438\u043a\u043e\u0432\u0430\u043d\u043d\u0430\u044f \u0441\u0442\u0430\u0442\u044c\u044f",
+                "tags": [
+                    "Help"
+                ],
+                "parameters": [
+                    {
+                        "name": "slug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`HelpArticleResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HelpArticleResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/help-articles": {
+            "get": {
+                "operationId": "v1.help-articles.index",
+                "summary": "GET /api/v1/help-articles \u2014 \u0441\u043f\u0438\u0441\u043e\u043a \u0432\u0441\u0435\u0445 \u0441\u0442\u0430\u0442\u0435\u0439 (\u0432\u043a\u043b\u044e\u0447\u0430\u044f \u0447\u0435\u0440\u043d\u043e\u0432\u0438\u043a\u0438)",
+                "tags": [
+                    "HelpArticle"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Array of `HelpArticleSummaryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/HelpArticleSummaryResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "v1.help-articles.store",
+                "summary": "POST /api/v1/help-articles \u2014 \u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0441\u0442\u0430\u0442\u044c\u044e",
+                "tags": [
+                    "HelpArticle"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreHelpArticleRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`HelpArticleResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HelpArticleResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/v1/help-articles/{helpArticle}": {
+            "get": {
+                "operationId": "v1.help-articles.show",
+                "summary": "GET /api/v1/help-articles/{helpArticle} \u2014 \u043e\u0434\u043d\u0430 \u0441\u0442\u0430\u0442\u044c\u044f (\u0432\u043a\u043b\u044e\u0447\u0430\u044f \u0447\u0435\u0440\u043d\u043e\u0432\u0438\u043a)",
+                "tags": [
+                    "HelpArticle"
+                ],
+                "parameters": [
+                    {
+                        "name": "helpArticle",
+                        "in": "path",
+                        "required": true,
+                        "description": "The help article ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`HelpArticleResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HelpArticleResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "v1.help-articles.update",
+                "summary": "PUT /api/v1/help-articles/{helpArticle} \u2014 \u043e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u0441\u0442\u0430\u0442\u044c\u044e",
+                "tags": [
+                    "HelpArticle"
+                ],
+                "parameters": [
+                    {
+                        "name": "helpArticle",
+                        "in": "path",
+                        "required": true,
+                        "description": "The help article ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateHelpArticleRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`HelpArticleResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HelpArticleResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "v1.help-articles.destroy",
+                "summary": "DELETE /api/v1/help-articles/{helpArticle} \u2014 \u0443\u0434\u0430\u043b\u0438\u0442\u044c \u0441\u0442\u0430\u0442\u044c\u044e (soft delete)",
+                "tags": [
+                    "HelpArticle"
+                ],
+                "parameters": [
+                    {
+                        "name": "helpArticle",
+                        "in": "path",
+                        "required": true,
+                        "description": "The help article ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -1567,7 +1905,10 @@
                     "role.permissions.updated",
                     "menu_item.created",
                     "menu_item.updated",
-                    "menu_item.deleted"
+                    "menu_item.deleted",
+                    "help_article.created",
+                    "help_article.updated",
+                    "help_article.deleted"
                 ],
                 "title": "AuditAction"
             },
@@ -1665,6 +2006,105 @@
                     "occurred_at"
                 ],
                 "title": "AuditLogResource"
+            },
+            "HelpArticleResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "content": {
+                        "type": "string"
+                    },
+                    "context_key": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sort_order": {
+                        "type": "integer"
+                    },
+                    "is_published": {
+                        "type": "boolean"
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "updated_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "slug",
+                    "title",
+                    "content",
+                    "context_key",
+                    "sort_order",
+                    "is_published",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "HelpArticleResource"
+            },
+            "HelpArticleSummaryResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "context_key": {
+                        "type": "string"
+                    },
+                    "sort_order": {
+                        "type": "string"
+                    },
+                    "is_published": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "updated_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "slug",
+                    "title",
+                    "context_key",
+                    "sort_order",
+                    "is_published",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "HelpArticleSummaryResource"
             },
             "IssueTokenRequest": {
                 "type": "object",
@@ -1851,6 +2291,48 @@
                 ],
                 "title": "SetUserBlockRequest"
             },
+            "StoreHelpArticleRequest": {
+                "type": "object",
+                "description": "\u0421\u043e\u0437\u0434\u0430\u043d\u0438\u0435 \u0441\u0442\u0430\u0442\u044c\u0438 \u043f\u043e\u043c\u043e\u0449\u0438. slug \u0443\u043d\u0438\u043a\u0430\u043b\u0435\u043d \u0441\u0440\u0435\u0434\u0438 \u043d\u0435\u043f\u043e\u043c\u0435\u0447\u0435\u043d\u043d\u044b\u0445 \u0443\u0434\u0430\u043b\u0451\u043d\u043d\u044b\u043c\u0438;\ncontext_key (\u0435\u0441\u043b\u0438 \u0437\u0430\u0434\u0430\u043d) \u0443\u043d\u0438\u043a\u0430\u043b\u0435\u043d \u0442\u0430\u043c \u0436\u0435 \u0438 \u0441\u0432\u044f\u0437\u044b\u0432\u0430\u0435\u0442 \u0441\u0442\u0430\u0442\u044c\u044e \u0441 \u044d\u043b\u0435\u043c\u0435\u043d\u0442\u043e\u043c UI.",
+                "properties": {
+                    "slug": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        "maxLength": 150
+                    },
+                    "title": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "content": {
+                        "type": "string"
+                    },
+                    "context_key": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[A-Za-z0-9._\\-]+$",
+                        "maxLength": 150
+                    },
+                    "sort_order": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0
+                    },
+                    "is_published": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "slug",
+                    "title",
+                    "content"
+                ],
+                "title": "StoreHelpArticleRequest"
+            },
             "StoreMenuItemRequest": {
                 "type": "object",
                 "description": "\u0421\u043e\u0437\u0434\u0430\u043d\u0438\u0435 \u043f\u0443\u043d\u043a\u0442\u0430 \u043c\u0435\u043d\u044e. \u0420\u043e\u0432\u043d\u043e \u043e\u0434\u043d\u043e \u0438\u0437 route_name / url (\u043e\u0431\u0430 null \u2014\n\u0433\u0440\u0443\u043f\u043f\u0430-\u0440\u0430\u0437\u0434\u0435\u043b\u0438\u0442\u0435\u043b\u044c); parent_id \u043e\u0431\u044f\u0437\u0430\u0442\u0435\u043b\u0435\u043d \u0431\u044b\u0442\u044c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u043c \u043f\u0443\u043d\u043a\u0442\u043e\u043c.",
@@ -1910,6 +2392,7 @@
                             "roles.manage",
                             "audit.view",
                             "menu.manage",
+                            "help.manage",
                             null
                         ]
                     },
@@ -1963,6 +2446,43 @@
                     "role"
                 ],
                 "title": "StoreUserRequest"
+            },
+            "UpdateHelpArticleRequest": {
+                "type": "object",
+                "description": "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0441\u0442\u0430\u0442\u044c\u0438 \u043f\u043e\u043c\u043e\u0449\u0438: \u0447\u0430\u0441\u0442\u0438\u0447\u043d\u043e\u0435 (PUT \u0441 \u0442\u043e\u043b\u044c\u043a\u043e \u043c\u0435\u043d\u044f\u0435\u043c\u044b\u043c\u0438 \u043f\u043e\u043b\u044f\u043c\u0438).\n\u0423\u043d\u0438\u043a\u0430\u043b\u044c\u043d\u043e\u0441\u0442\u044c slug / context_key \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u0442\u0441\u044f \u0441 \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435\u043c \u0442\u0435\u043a\u0443\u0449\u0435\u0439 \u0437\u0430\u043f\u0438\u0441\u0438.",
+                "properties": {
+                    "slug": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        "maxLength": 150
+                    },
+                    "title": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "content": {
+                        "type": "string"
+                    },
+                    "context_key": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[A-Za-z0-9._\\-]+$",
+                        "maxLength": 150
+                    },
+                    "sort_order": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0
+                    },
+                    "is_published": {
+                        "type": "boolean"
+                    }
+                },
+                "title": "UpdateHelpArticleRequest"
             },
             "UpdateMenuItemRequest": {
                 "type": "object",
@@ -2023,6 +2543,7 @@
                             "roles.manage",
                             "audit.view",
                             "menu.manage",
+                            "help.manage",
                             null
                         ]
                     },
@@ -2049,7 +2570,8 @@
                                 "roles.view",
                                 "roles.manage",
                                 "audit.view",
-                                "menu.manage"
+                                "menu.manage",
+                                "help.manage"
                             ]
                         },
                         "uniqueItems": true

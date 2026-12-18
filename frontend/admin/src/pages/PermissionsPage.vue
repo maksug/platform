@@ -6,6 +6,7 @@ import { ApiError } from '@/api/http'
 import { fetchPermissions, fetchRolePermissions, updateRolePermissions } from '@/api/permissions'
 import { fetchRoles } from '@/api/roles'
 import type { Permission, PermissionName, Role } from '@/api/types'
+import HelpHint from '@/components/help/HelpHint.vue'
 import { mdiContentSave, mdiKeyOutline, mdiRefresh } from '@/icons'
 import { useAuthStore } from '@/stores/auth'
 
@@ -126,11 +127,14 @@ function notify(text: string): void {
     <v-card>
         <v-card-item>
             <div class="d-flex align-center flex-wrap ga-3">
-                <div>
-                    <v-card-title>Права ролей</v-card-title>
-                    <v-card-subtitle>
-                        Отметьте права для каждой роли и сохраните изменения
-                    </v-card-subtitle>
+                <div class="d-flex align-center">
+                    <div>
+                        <v-card-title>Права ролей</v-card-title>
+                        <v-card-subtitle>
+                            Отметьте права для каждой роли и сохраните изменения
+                        </v-card-subtitle>
+                    </div>
+                    <HelpHint context="permissions.matrix" />
                 </div>
 
                 <v-spacer />
@@ -181,7 +185,7 @@ function notify(text: string): void {
         >
             <template #item.name="{ item }">
                 <div class="d-flex align-center ga-2">
-                    <v-icon size="small" color="primary">{{ mdiKeyOutline }}</v-icon>
+                    <v-icon size="small" color="primary" :icon="mdiKeyOutline" />
                     {{ item.name }}
                 </div>
             </template>

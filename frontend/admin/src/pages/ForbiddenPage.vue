@@ -4,7 +4,7 @@ import { mdiShieldOffOutline } from '@/icons'
 
 <template>
     <v-card class="pa-8 text-center">
-        <v-icon size="56" color="warning" class="mb-4">{{ mdiShieldOffOutline }}</v-icon>
+        <v-icon size="56" color="warning" class="mb-4" :icon="mdiShieldOffOutline" />
         <h1 class="text-h5 mb-2">Доступ запрещён</h1>
         <p class="text-body-2 text-medium-emphasis mb-6">
             У вашей роли нет права на этот раздел. Обратитесь к администратору.

@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthTokenController;
+use App\Http\Controllers\Api\V1\HelpArticleController;
+use App\Http\Controllers\Api\V1\HelpController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MenuController;
 use App\Http\Controllers\Api\V1\MenuItemController;
@@ -37,6 +39,35 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/me', [MeController::class, 'show'])
             ->name('api.v1.me');
+
+        // Помощь: чтение доступно любому вошедшему. Конкретный сегмент
+        // /help/context/{context} объявлен до /help/{slug}, чтобы `context`
+        // не воспринимался как slug статьи.
+        Route::get('/help', [HelpController::class, 'index'])
+            ->name('api.v1.help.index');
+        Route::get('/help/context/{context}', [HelpController::class, 'context'])
+            ->where('context', '[A-Za-z0-9._\-]+')
+            ->name('api.v1.help.context');
+        Route::get('/help/{slug}', [HelpController::class, 'show'])
+            ->where('slug', '[A-Za-z0-9\-]+')
+            ->name('api.v1.help.show');
+
+        // Редактор статей помощи: доступ только по праву help.manage.
+        Route::get('/help-articles', [HelpArticleController::class, 'index'])
+            ->middleware('permission:help.manage')
+            ->name('api.v1.help-articles.index');
+        Route::post('/help-articles', [HelpArticleController::class, 'store'])
+            ->middleware('permission:help.manage')
+            ->name('api.v1.help-articles.store');
+        Route::get('/help-articles/{helpArticle}', [HelpArticleController::class, 'show'])
+            ->middleware('permission:help.manage')
+            ->name('api.v1.help-articles.show');
+        Route::put('/help-articles/{helpArticle}', [HelpArticleController::class, 'update'])
+            ->middleware('permission:help.manage')
+            ->name('api.v1.help-articles.update');
+        Route::delete('/help-articles/{helpArticle}', [HelpArticleController::class, 'destroy'])
+            ->middleware('permission:help.manage')
+            ->name('api.v1.help-articles.destroy');
 
         // Пользователи: каждое действие закрыто своим правом из каталога
         // App\Support\Auth\Permission (а не ролью admin напрямую).

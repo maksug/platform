@@ -60,6 +60,7 @@ class AuditLog extends Model
         'user' => User::class,
         'role' => Role::class,
         'menu_item' => MenuItem::class,
+        'help_article' => HelpArticle::class,
     ];
 
     /**

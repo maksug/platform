@@ -30,4 +30,8 @@ enum AuditAction: string
     case MenuItemCreated = 'menu_item.created';
     case MenuItemUpdated = 'menu_item.updated';
     case MenuItemDeleted = 'menu_item.deleted';
+
+    case HelpArticleCreated = 'help_article.created';
+    case HelpArticleUpdated = 'help_article.updated';
+    case HelpArticleDeleted = 'help_article.deleted';
 }

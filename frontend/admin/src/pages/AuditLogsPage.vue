@@ -214,7 +214,7 @@ onMounted(load)
             <div class="d-flex align-center flex-wrap ga-3">
                 <div>
                     <v-card-title class="d-flex align-center ga-2">
-                        <v-icon size="small" color="primary">{{ mdiHistory }}</v-icon>
+                        <v-icon size="small" color="primary" :icon="mdiHistory" />
                         Журнал действий
                     </v-card-title>
                     <v-card-subtitle>{{ rangeLabel }}</v-card-subtitle>

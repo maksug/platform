@@ -267,7 +267,7 @@ function notify(text: string): void {
         >
             <template #item.name="{ item }">
                 <div class="d-flex align-center ga-2">
-                    <v-icon size="small" color="primary">{{ mdiShieldCheckOutline }}</v-icon>
+                    <v-icon size="small" color="primary" :icon="mdiShieldCheckOutline" />
                     {{ item.name }}
                 </div>
             </template>

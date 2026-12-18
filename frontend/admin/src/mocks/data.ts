@@ -1,5 +1,6 @@
 import type {
     AuditLog,
+    HelpArticle,
     MenuItem,
     Permission,
     PermissionName,
@@ -10,6 +11,7 @@ import type {
 /** Полный каталог прав — совпадает с enum `App\Support\Auth\Permission`. */
 export const allPermissions: PermissionName[] = [
     'audit.view',
+    'help.manage',
     'menu.manage',
     'roles.manage',
     'roles.view',
@@ -126,6 +128,32 @@ export const demoMenuItems: MenuItem[] = [
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
     },
+    {
+        id: 7,
+        parent_id: null,
+        label: 'Помощь',
+        icon: 'mdi:help-circle-outline',
+        route_name: 'help',
+        url: null,
+        sort_order: 70,
+        permission: null,
+        requires_auth: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 8,
+        parent_id: null,
+        label: 'Редактор помощи',
+        icon: 'mdi:book-edit-outline',
+        route_name: 'help-edit',
+        url: null,
+        sort_order: 80,
+        permission: 'help.manage',
+        requires_auth: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
 ]
 
 export const demoUsers: User[] = [
@@ -205,6 +233,68 @@ export const demoAccount = {
 
 /** Токен, который выдаёт мок. Настоящий Sanctum выглядит иначе, но клиенту всё равно. */
 export const demoToken = '1|mock-admin-token-foundation'
+
+/**
+ * Статьи помощи для моков. `context_key` связывает статью с элементом UI:
+ * клиент по ключу подтягивает подсказку (HelpHint).
+ */
+export const demoHelpArticles: HelpArticle[] = [
+    {
+        id: 1,
+        slug: 'menu-overview',
+        title: 'Как устроено меню',
+        content: '## Меню\n\nМеню строится из таблицы `menu_items`. Вложенность — через `parent_id`.',
+        context_key: null,
+        sort_order: 10,
+        is_published: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 2,
+        slug: 'menu-icon',
+        title: 'Иконка пункта меню',
+        content: '### Иконка\n\nИконка выбирается из полного набора Material Design Icons.',
+        context_key: 'menu.icon',
+        sort_order: 20,
+        is_published: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 3,
+        slug: 'users-block',
+        title: 'Блокировка пользователя',
+        content: '### Блокировка\n\nБлокировка отзывает все токены пользователя.',
+        context_key: 'users.block',
+        sort_order: 30,
+        is_published: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 4,
+        slug: 'permissions-matrix',
+        title: 'Матрица прав',
+        content: '### Матрица прав\n\nОтметьте права для роли и сохраните изменения.',
+        context_key: 'permissions.matrix',
+        sort_order: 40,
+        is_published: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+        id: 5,
+        slug: 'draft-example',
+        title: 'Черновик (не виден в каталоге)',
+        content: 'Эта статья не опубликована.',
+        context_key: null,
+        sort_order: 50,
+        is_published: false,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+    },
+]
 
 /**
  * Журнал действий для моков. Записи неизменяемы: страница журнала только

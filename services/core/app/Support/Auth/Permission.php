@@ -29,6 +29,8 @@ enum Permission: string
 
     case MenuManage = 'menu.manage';
 
+    case HelpManage = 'help.manage';
+
     /**
      * Все имена прав — для сидера, валидации и фильтров.
      *

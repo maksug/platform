@@ -239,6 +239,14 @@ POST /api/v1/auth/token
 | POST | `/api/v1/menu-items` | создание пункта, `permission:menu.manage` (201 / 401 / 403 / 422) |
 | PUT | `/api/v1/menu-items/{menuItem}` | обновление пункта, `permission:menu.manage`, `422` при цикле (200 / 401 / 403 / 404 / 422) |
 | DELETE | `/api/v1/menu-items/{menuItem}` | мягкое удаление, `permission:menu.manage`, `409` если есть дети (204 / 401 / 403 / 404 / 409) |
+| GET | `/api/v1/help` | каталог опубликованных статей помощи, поиск `search`, `auth:sanctum` (200 / 401) |
+| GET | `/api/v1/help/context/{context}` | контекстная подсказка по ключу элемента, `auth:sanctum` (200 / 401 / 404) |
+| GET | `/api/v1/help/{slug}` | одна опубликованная статья с Markdown, `auth:sanctum` (200 / 401 / 404) |
+| GET | `/api/v1/help-articles` | список статей для редактора (включая черновики), `permission:help.manage` (200 / 401 / 403) |
+| POST | `/api/v1/help-articles` | создание статьи, `permission:help.manage` (201 / 401 / 403 / 422) |
+| GET | `/api/v1/help-articles/{helpArticle}` | одна статья для редактора (включая черновик), `permission:help.manage` (200 / 401 / 403 / 404) |
+| PUT | `/api/v1/help-articles/{helpArticle}` | обновление статьи, `permission:help.manage` (200 / 401 / 403 / 404 / 422) |
+| DELETE | `/api/v1/help-articles/{helpArticle}` | мягкое удаление статьи, `permission:help.manage` (204 / 401 / 403 / 404) |
 | GET | `/api/v1/audit-logs` | журнал действий, `permission:audit.view`, фильтры + пагинация (200 / 401 / 403 / 422) |
 
 Версия API — в пути. Контракт — `contracts/openapi.yaml`. Ошибки — `{"message": ...}`,
@@ -288,7 +296,7 @@ POST /api/v1/auth/token
   `config/permission.php` → `models.role` / `models.permission`.
 - **Каталог прав — enum `App\Support\Auth\Permission`** (`users.view`,
   `users.create`, `users.update`, `users.delete`, `users.block`, `roles.view`,
-  `roles.manage`, `audit.view`, `menu.manage`). Enum — источник истины: валидация
+  `roles.manage`, `audit.view`, `menu.manage`, `help.manage`). Enum — источник истины: валидация
   запросов и контракт опираются на `Permission::values()`, а записи в таблице
   `permissions` накатывает `PermissionSeeder` (вызывается из `RoleSeeder`).
 - **Права роли — данные, а не код**: меняются через
@@ -322,6 +330,22 @@ POST /api/v1/auth/token
 - Действия пишутся в аудит: `menu_item.created` / `menu_item.updated` /
   `menu_item.deleted`.
 
+## ❓ Помощь (help_articles)
+
+- Таблица `help_articles`: `slug` (уникален среди неудалённых), `title`,
+  `content` (Markdown), `context_key` (привязка к элементу UI, уникален среди
+  неудалённых, `null` — только каталог), `sort_order`, `is_published`,
+  `softDeletes`. Уникальность — частичные индексы `where deleted_at is null`.
+- Чтение (`auth:sanctum`, без права): `GET /api/v1/help` (опубликованные без
+  тела, поиск `search`), `GET /api/v1/help/context/{context}` (подсказка по
+  ключу), `GET /api/v1/help/{slug}` (статья с телом). Черновики дают `404`.
+- Редактор (`permission:help.manage`): `GET/POST /api/v1/help-articles`,
+  `GET/PUT/DELETE /api/v1/help-articles/{helpArticle}`; CRUD пишется в аудит
+  (`help_article.created/updated/deleted`).
+- `HelpArticleSeeder` — стартовые статьи (идемпотентно по `slug`).
+- Фронт: `MarkdownView` (marked + DOMPurify), `HelpPage` (`/help`, `/help/:slug`),
+  `HelpHint` (подсказка по `context_key`), `HelpEditPage` (`/help-edit`).
+
 ## 🚫 Блокировка пользователя
 
 - Состояние хранится в `users.blocked_at` (миграция `add_blocked_at_to_users_table`):
@@ -353,7 +377,8 @@ POST /api/v1/auth/token
   `user.updated`, `user.deleted`, `user.role.assigned`, `user.blocked`,
   `user.unblocked`, `user.authenticated`, `user.logout`, `role.created`,
   `role.updated`, `role.deleted`, `role.permissions.updated`,
-  `menu_item.created`, `menu_item.updated`, `menu_item.deleted`). Новый код
+  `menu_item.created`, `menu_item.updated`, `menu_item.deleted`,
+  `help_article.created`, `help_article.updated`, `help_article.deleted`). Новый код
   добавляется в enum, в фильтр `action` контракта и в тесты.
 - `properties` — **белый список** (`from`, `to`, `fields`, `name`, `role`,
   `device_name`); пароли, токены и произвольные поля туда не попадают.
@@ -366,7 +391,7 @@ POST /api/v1/auth/token
   **не** ломает запрос.
 - Чтение — `GET /api/v1/audit-logs`, `permission:audit.view`; фильтры
   `causer_id`, `subject` + `subject_id`, `action`, `from`/`to`, пагинация.
-  Наружу отдаётся алиас субъекта (`user`, `role`, `menu_item`), а не FQCN модели.
+  Наружу отдаётся алиас субъекта (`user`, `role`, `menu_item`, `help_article`), а не FQCN модели.
 
 ## 📝 Правила для агентов
 - Все команды — внутри контейнера: `docker compose -f infra/docker-compose.yml exec core ...` или `.\dev.ps1 ...`.

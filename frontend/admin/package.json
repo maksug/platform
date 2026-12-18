@@ -12,6 +12,7 @@
         "type-check": "vue-tsc --build",
         "preview": "vite preview",
         "generate:api": "openapi-typescript ../../contracts/openapi.yaml -o src/api/schema.d.ts",
+        "generate:icons": "node scripts/generate-menu-icons.mjs",
         "msw:init": "msw init public/ --save"
     },
     "msw": {
@@ -20,13 +21,16 @@
         ]
     },
     "dependencies": {
-        "@mdi/js": "^7.4.47",
+        "@mdi/font": "^7.4.47",
+        "dompurify": "^3.5.1",
+        "marked": "^18.4.2",
         "pinia": "^4.1.0",
         "vue": "^3.5.46",
         "vue-router": "^4.6.5",
         "vuetify": "^4.3.4"
     },
     "devDependencies": {
+        "@mdi/js": "^7.4.47",
         "@types/node": "^22.0.0",
         "@vitejs/plugin-vue": "^6.0.11",
         "@vue/tsconfig": "^0.9.1",

@@ -385,6 +385,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Каталог опубликованных статей помощи
+         * @description Возвращает опубликованные статьи (`is_published = true`) без тела,
+         *     отсортированные по `sort_order`. Доступен любому вошедшему.
+         *     Черновики не отдаются.
+         */
+        get: operations["listHelpArticles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help/context/{context}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Контекстная подсказка по ключу элемента
+         * @description Возвращает опубликованную статью, привязанную к элементу интерфейса
+         *     через `context_key`. Если статьи нет — `404`. Доступен любому вошедшему.
+         */
+        get: operations["getHelpArticleByContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Одна опубликованная статья помощи
+         * @description Возвращает статью по `slug` вместе с телом в Markdown. Черновик
+         *     или отсутствующий slug дают `404`. Доступен любому вошедшему.
+         */
+        get: operations["getHelpArticle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список статей для редактора
+         * @description Возвращает все статьи, включая черновики. Требует право `help.manage`.
+         */
+        get: operations["listHelpArticlesForEditor"];
+        put?: never;
+        /**
+         * Создать статью помощи
+         * @description Создаёт статью. `slug` уникален среди непомеченных удалёнными;
+         *     `context_key` (если задан) уникален там же. Требует право `help.manage`.
+         *     Пишется в аудит (`help_article.created`).
+         */
+        post: operations["createHelpArticle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-articles/{helpArticle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Одна статья для редактора (включая черновик)
+         * @description Возвращает статью по ID с телом, даже если она не опубликована.
+         *     Требует право `help.manage`.
+         */
+        get: operations["getHelpArticleForEditor"];
+        /**
+         * Обновить статью помощи
+         * @description Частичное обновление: передаются только меняемые поля. Уникальность
+         *     `slug` / `context_key` проверяется с исключением текущей записи.
+         *     Требует право `help.manage`. Пишется в аудит (`help_article.updated`).
+         */
+        put: operations["updateHelpArticle"];
+        post?: never;
+        /**
+         * Удалить статью помощи (soft delete)
+         * @description Мягко удаляет статью; slug и context_key освобождаются для новых записей.
+         *     Требует право `help.manage`. Пишется в аудит (`help_article.deleted`).
+         */
+        delete: operations["deleteHelpArticle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -566,7 +688,7 @@ export interface components {
          * @description Имя права из каталога `App\Support\Auth\Permission`
          * @enum {string}
          */
-        PermissionName: "users.view" | "users.create" | "users.update" | "users.delete" | "users.block" | "roles.view" | "roles.manage" | "audit.view" | "menu.manage";
+        PermissionName: "users.view" | "users.create" | "users.update" | "users.delete" | "users.block" | "roles.view" | "roles.manage" | "audit.view" | "menu.manage" | "help.manage";
         Permission: {
             /**
              * Format: int64
@@ -591,6 +713,81 @@ export interface components {
         RolePermissionsResponse: {
             /** @description Имена прав роли, отсортированы по имени */
             data: components["schemas"]["PermissionName"][];
+        };
+        /** @description Статья помощи целиком, включая тело в Markdown */
+        HelpArticle: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description Читаемый идентификатор (строчные буквы, цифры, дефис)
+             * @example menu-overview
+             */
+            slug: string;
+            /** @example Как устроено меню */
+            title: string;
+            /** @description Тело статьи в Markdown */
+            content: string;
+            /**
+             * @description Ключ элемента интерфейса, к которому привязана подсказка
+             *     (например, `menu.icon`). `null` — статья только в каталоге.
+             * @example menu.icon
+             */
+            context_key: string | null;
+            sort_order: number;
+            /**
+             * @description `false` — черновик: не виден в каталоге и по slug
+             * @default true
+             */
+            is_published: boolean;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /** @description Краткое представление статьи для каталога (без тела) */
+        HelpArticleSummary: {
+            /** Format: int64 */
+            id: number;
+            slug: string;
+            title: string;
+            context_key: string | null;
+            sort_order: number;
+            is_published: boolean;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        HelpArticleEnvelope: {
+            data: components["schemas"]["HelpArticle"];
+        };
+        HelpArticleListResponse: {
+            data: components["schemas"]["HelpArticleSummary"][];
+        };
+        HelpArticleCreateRequest: {
+            /**
+             * @description Уникален среди непомеченных удалёнными
+             * @example menu-overview
+             */
+            slug: string;
+            title: string;
+            /** @description Тело статьи в Markdown */
+            content: string;
+            /** @description Уникален среди непомеченных удалёнными */
+            context_key?: string | null;
+            /** @default 0 */
+            sort_order: number;
+            /** @default true */
+            is_published: boolean;
+        };
+        /** @description Частичное обновление — только меняемые поля */
+        HelpArticleUpdateRequest: {
+            slug?: string;
+            title?: string;
+            content?: string;
+            context_key?: string | null;
+            sort_order?: number;
+            is_published?: boolean;
         };
         MenuNode: {
             /** Format: int64 */
@@ -747,6 +944,8 @@ export interface components {
         RoleId: number;
         /** @description ID пункта меню */
         MenuItemId: number;
+        /** @description ID статьи помощи */
+        HelpArticleId: number;
     };
     requestBodies: never;
     headers: never;
@@ -1535,11 +1734,11 @@ export interface operations {
                 /** @description ID пользователя, выполнившего действие */
                 causer_id?: number;
                 /** @description Тип объекта действия */
-                subject?: "user" | "role" | "menu_item";
+                subject?: "user" | "role" | "menu_item" | "help_article";
                 /** @description ID объекта действия (требует `subject`) */
                 subject_id?: number;
                 /** @description Код действия */
-                action?: "user.created" | "user.updated" | "user.deleted" | "user.role.assigned" | "user.blocked" | "user.unblocked" | "user.authenticated" | "user.logout" | "role.created" | "role.updated" | "role.deleted" | "role.permissions.updated" | "menu_item.created" | "menu_item.updated" | "menu_item.deleted";
+                action?: "user.created" | "user.updated" | "user.deleted" | "user.role.assigned" | "user.blocked" | "user.unblocked" | "user.authenticated" | "user.logout" | "role.created" | "role.updated" | "role.deleted" | "role.permissions.updated" | "menu_item.created" | "menu_item.updated" | "menu_item.deleted" | "help_article.created" | "help_article.updated" | "help_article.deleted";
                 /** @description Начало периода по occurred_at (включительно) */
                 from?: string;
                 /** @description Конец периода по occurred_at (включительно) */
@@ -1962,6 +2161,370 @@ export interface operations {
             };
             /** @description У пункта есть дочерние пункты */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listHelpArticles: {
+        parameters: {
+            query?: {
+                /** @description Поиск по заголовку и slug (подстрока, регистронезависимо) */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Список статей */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpArticleListResponse"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getHelpArticleByContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ключ элемента (например, `menu.icon`, `users.block`) */
+                context: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Статья-подсказка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpArticleEnvelope"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Статья для контекста не найдена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getHelpArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Читаемый идентификатор статьи */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Статья помощи */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpArticleEnvelope"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Статья не найдена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listHelpArticlesForEditor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Список статей */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpArticleListResponse"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права help.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createHelpArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HelpArticleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Статья создана */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpArticleEnvelope"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права help.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Ошибка валидации */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    getHelpArticleForEditor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID статьи помощи */
+                helpArticle: components["parameters"]["HelpArticleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Статья помощи */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpArticleEnvelope"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права help.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Статья не найдена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateHelpArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID статьи помощи */
+                helpArticle: components["parameters"]["HelpArticleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HelpArticleUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Статья обновлена */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpArticleEnvelope"];
+                };
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права help.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Статья не найдена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Ошибка валидации */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    deleteHelpArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID статьи помощи */
+                helpArticle: components["parameters"]["HelpArticleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Статья удалена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Токен отсутствует или недействителен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Недостаточно прав (нет права help.manage) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Статья не найдена */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

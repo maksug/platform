@@ -17,7 +17,7 @@ info:
     - поддерживаются `en` и `ru`; неизвестный язык или отсутствие
       заголовка — английский (`APP_LOCALE` / `APP_FALLBACK_LOCALE`);
     - сообщения, зависящие от языка, отвечают с `Vary: Accept-Language`.
-  version: 0.9.0
+  version: 0.10.0
 
   contact:
     name: Foundation backend team
@@ -44,6 +44,10 @@ tags:
     description: Каталог прав и матрица «роль × права» (требует права roles.view / roles.manage)
   - name: menu
     description: Меню — публичное дерево для клиентов и редактирование пунктов
+  - name: help
+    description: |
+      Помощь — каталог и статьи для вошедших (чтение) и редактор статей
+      (требует право help.manage)
   - name: audit
     description: Журнал действий пользователей, только чтение (требует право audit.view)
 
@@ -726,6 +730,7 @@ paths:
               - user
               - role
               - menu_item
+              - help_article
         - name: subject_id
           in: query
           description: ID объекта действия (требует `subject`)
@@ -755,6 +760,9 @@ paths:
               - menu_item.created
               - menu_item.updated
               - menu_item.deleted
+              - help_article.created
+              - help_article.updated
+              - help_article.deleted
         - name: from
           in: query
           description: Начало периода по occurred_at (включительно)
@@ -1114,6 +1122,317 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /api/v1/help:
+    get:
+      operationId: listHelpArticles
+      tags:
+        - help
+      summary: Каталог опубликованных статей помощи
+      description: |
+        Возвращает опубликованные статьи (`is_published = true`) без тела,
+        отсортированные по `sort_order`. Доступен любому вошедшему.
+        Черновики не отдаются.
+      security:
+        - sanctum: []
+      parameters:
+        - name: search
+          in: query
+          description: Поиск по заголовку и slug (подстрока, регистронезависимо)
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: Список статей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpArticleListResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/help/context/{context}:
+    get:
+      operationId: getHelpArticleByContext
+      tags:
+        - help
+      summary: Контекстная подсказка по ключу элемента
+      description: |
+        Возвращает опубликованную статью, привязанную к элементу интерфейса
+        через `context_key`. Если статьи нет — `404`. Доступен любому вошедшему.
+      security:
+        - sanctum: []
+      parameters:
+        - name: context
+          in: path
+          required: true
+          description: Ключ элемента (например, `menu.icon`, `users.block`)
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9._\-]+$'
+            maxLength: 150
+      responses:
+        '200':
+          description: Статья-подсказка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpArticleEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Статья для контекста не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/help/{slug}:
+    get:
+      operationId: getHelpArticle
+      tags:
+        - help
+      summary: Одна опубликованная статья помощи
+      description: |
+        Возвращает статью по `slug` вместе с телом в Markdown. Черновик
+        или отсутствующий slug дают `404`. Доступен любому вошедшему.
+      security:
+        - sanctum: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Читаемый идентификатор статьи
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9\-]+$'
+            maxLength: 150
+      responses:
+        '200':
+          description: Статья помощи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpArticleEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Статья не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/help-articles:
+    get:
+      operationId: listHelpArticlesForEditor
+      tags:
+        - help
+      summary: Список статей для редактора
+      description: |
+        Возвращает все статьи, включая черновики. Требует право `help.manage`.
+      security:
+        - sanctum: []
+      responses:
+        '200':
+          description: Список статей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpArticleListResponse'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права help.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      operationId: createHelpArticle
+      tags:
+        - help
+      summary: Создать статью помощи
+      description: |
+        Создаёт статью. `slug` уникален среди непомеченных удалёнными;
+        `context_key` (если задан) уникален там же. Требует право `help.manage`.
+        Пишется в аудит (`help_article.created`).
+      security:
+        - sanctum: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HelpArticleCreateRequest'
+      responses:
+        '201':
+          description: Статья создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpArticleEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права help.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /api/v1/help-articles/{helpArticle}:
+    get:
+      operationId: getHelpArticleForEditor
+      tags:
+        - help
+      summary: Одна статья для редактора (включая черновик)
+      description: |
+        Возвращает статью по ID с телом, даже если она не опубликована.
+        Требует право `help.manage`.
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/HelpArticleId'
+      responses:
+        '200':
+          description: Статья помощи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpArticleEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права help.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Статья не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    put:
+      operationId: updateHelpArticle
+      tags:
+        - help
+      summary: Обновить статью помощи
+      description: |
+        Частичное обновление: передаются только меняемые поля. Уникальность
+        `slug` / `context_key` проверяется с исключением текущей записи.
+        Требует право `help.manage`. Пишется в аудит (`help_article.updated`).
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/HelpArticleId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HelpArticleUpdateRequest'
+      responses:
+        '200':
+          description: Статья обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpArticleEnvelope'
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права help.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Статья не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+    delete:
+      operationId: deleteHelpArticle
+      tags:
+        - help
+      summary: Удалить статью помощи (soft delete)
+      description: |
+        Мягко удаляет статью; slug и context_key освобождаются для новых записей.
+        Требует право `help.manage`. Пишется в аудит (`help_article.deleted`).
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/HelpArticleId'
+      responses:
+        '204':
+          description: Статья удалена
+        '401':
+          description: Токен отсутствует или недействителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав (нет права help.manage)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Статья не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
 components:
 
   securitySchemes:
@@ -1149,6 +1468,15 @@ components:
       in: path
       required: true
       description: ID пункта меню
+      schema:
+        type: integer
+        format: int64
+
+    HelpArticleId:
+      name: helpArticle
+      in: path
+      required: true
+      description: ID статьи помощи
       schema:
         type: integer
         format: int64
@@ -1528,6 +1856,7 @@ components:
         - roles.manage
         - audit.view
         - menu.manage
+        - help.manage
 
     Permission:
       type: object
@@ -1588,6 +1917,174 @@ components:
           description: Имена прав роли, отсортированы по имени
           items:
             $ref: '#/components/schemas/PermissionName'
+      additionalProperties: false
+
+    HelpArticle:
+      type: object
+      description: Статья помощи целиком, включая тело в Markdown
+      required:
+        - id
+        - slug
+        - title
+        - content
+        - context_key
+        - sort_order
+        - is_published
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+          description: Читаемый идентификатор (строчные буквы, цифры, дефис)
+          examples:
+            - menu-overview
+        title:
+          type: string
+          examples:
+            - Как устроено меню
+        content:
+          type: string
+          description: Тело статьи в Markdown
+        context_key:
+          type:
+            - string
+            - 'null'
+          description: |
+            Ключ элемента интерфейса, к которому привязана подсказка
+            (например, `menu.icon`). `null` — статья только в каталоге.
+          examples:
+            - menu.icon
+        sort_order:
+          type: integer
+          minimum: 0
+        is_published:
+          type: boolean
+          description: '`false` — черновик: не виден в каталоге и по slug'
+          default: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    HelpArticleSummary:
+      type: object
+      description: Краткое представление статьи для каталога (без тела)
+      required:
+        - id
+        - slug
+        - title
+        - context_key
+        - sort_order
+        - is_published
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        context_key:
+          type:
+            - string
+            - 'null'
+        sort_order:
+          type: integer
+          minimum: 0
+        is_published:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    HelpArticleEnvelope:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/HelpArticle'
+      additionalProperties: false
+
+    HelpArticleListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/HelpArticleSummary'
+      additionalProperties: false
+
+    HelpArticleCreateRequest:
+      type: object
+      required:
+        - slug
+        - title
+        - content
+      properties:
+        slug:
+          type: string
+          maxLength: 150
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+          description: Уникален среди непомеченных удалёнными
+          examples:
+            - menu-overview
+        title:
+          type: string
+          maxLength: 200
+        content:
+          type: string
+          description: Тело статьи в Markdown
+        context_key:
+          type:
+            - string
+            - 'null'
+          maxLength: 150
+          pattern: '^[A-Za-z0-9._\-]+$'
+          description: Уникален среди непомеченных удалёнными
+        sort_order:
+          type: integer
+          minimum: 0
+          default: 0
+        is_published:
+          type: boolean
+          default: true
+      additionalProperties: false
+
+    HelpArticleUpdateRequest:
+      type: object
+      description: Частичное обновление — только меняемые поля
+      properties:
+        slug:
+          type: string
+          maxLength: 150
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+        title:
+          type: string
+          maxLength: 200
+        content:
+          type: string
+        context_key:
+          type:
+            - string
+            - 'null'
+          maxLength: 150
+          pattern: '^[A-Za-z0-9._\-]+$'
+        sort_order:
+          type: integer
+          minimum: 0
+        is_published:
+          type: boolean
       additionalProperties: false
 
     MenuNode:
