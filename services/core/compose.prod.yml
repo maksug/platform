@@ -1,0 +1,67 @@
+# ============================================================
+# Сервис core (Laravel API) — PROD.
+# Фрагмент подключается в infra/docker-compose.prod.yml через `include:`.
+# Образ собирается в CI и публикуется в GHCR; здесь только запуск.
+#
+# env_file: .env — прод-окружение Laravel (services/core/.env, не коммитится).
+# Путь относителен каталога сервиса, т.к. фрагмент лежит рядом с .env.
+# ============================================================
+
+x-core: &core
+  image: "${CORE_IMAGE:-ghcr.io/example/foundation-core}:${IMAGE_TAG:-latest}"
+  working_dir: /var/www/core
+  env_file:
+    - .env
+  networks:
+    - foundation
+  # Инфраструктура приложения: после падения поднимаем автоматически.
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  # Веб-процесс: nginx + php-fpm внутри образа (см. Dockerfile.prod)
+  core:
+    <<: *core
+    container_name: foundation-core
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Worker очереди. Профиль `workers` — поднимается отдельно.
+  core-queue:
+    <<: *core
+    profiles: ["workers"]
+    container_name: foundation-core-queue
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--backoff=2", "--max-time=3600", "--verbose"]
+    healthcheck:
+      disable: true
+
+  # Планировщик задач Laravel.
+  core-scheduler:
+    <<: *core
+    profiles: ["workers"]
+    container_name: foundation-core-scheduler
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      disable: true
+
+  # Консьюмер Kafka (php artisan kafka:consume). Профиль `workers`.
+  core-kafka-consumer:
+    <<: *core
+    profiles: ["workers"]
+    container_name: foundation-core-kafka-consumer
+    command: ["php", "artisan", "kafka:consume", "user-events"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      disable: true

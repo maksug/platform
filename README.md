@@ -117,6 +117,20 @@ foundation/
 Полный сброс — только `.\dev.ps1 clean`. Смена `POSTGRES_DB`/`POSTGRES_USER`
 после первой инициализации БД не переключит: том уже содержит старый кластер.
 
+## Деплой (prod)
+
+Прод-контур (VPS + Docker Compose + Caddy) собирается и раскатывается через
+GitHub Actions: образы публикуются в GHCR, деплой — по SSH на push в `main`.
+Подробная инструкция — [`DEPLOY.md`](DEPLOY.md).
+
+| Что | Где |
+|---|---|
+| Платформа prod | `infra/docker-compose.prod.yml` (+ фрагменты `*/compose.prod.yml`) |
+| Образы сервисов | `services/core/Dockerfile.prod`, `frontend/*/Dockerfile.prod` |
+| TLS / маршрутизация | `infra/caddy/Caddyfile` |
+| CI/CD | `.github/workflows/deploy.yml` |
+| Серверный скрипт | `deploy.sh` |
+
 ## CI
 
 `.github/workflows/contracts.yml` линтует OpenAPI (Spectral) и сверяет эндпоинты

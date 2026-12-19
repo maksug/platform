@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+
+# ============================================================
+# Prod-образ фронтенда admin.
+#
+# Стадия build собирает статику Vite, стадия runtime раздаёт её через nginx.
+# Базовый URL API вшивается на сборке (Vite подставляет import.meta.env),
+# поэтому передаётся build-arg VITE_API_URL.
+#
+# ⚠️ src/api/schema.d.ts генерируется из contracts/openapi.yaml и не коммитится.
+# Перед сборкой образа его нужно создать: `npm run generate:api`
+# (в CI это делается отдельным шагом до docker build).
+#
+# Сборка (контекст — каталог фронтенда):
+#   docker build -f frontend/admin/Dockerfile.prod \
+#     --build-arg VITE_API_URL=https://api.example.com/api/v1 frontend/admin
+# ============================================================
+
+ARG NODE_VERSION=22
+
+# ---- Стадия 1: сборка статики ----
+FROM node:${NODE_VERSION}-alpine AS build
+WORKDIR /app
+
+# Зависимости отдельным слоем: кэш сбрасывается только при изменении lock
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+# Исходники (schema.d.ts должен быть уже сгенерирован и попасть в контекст)
+COPY . .
+
+# Базовый URL API и принудительно выключенные MSW-моки
+ARG VITE_API_URL
+ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_MOCK=false
+
+RUN npm run build
+
+# ---- Стадия 2: раздача статики ----
+FROM nginx:1.29-alpine AS runtime
+
+COPY docker/nginx.prod.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+
+EXPOSE 80

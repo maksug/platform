@@ -1,0 +1,152 @@
+name: foundation
+
+# ============================================================
+# Платформа PROD: сеть, данные, HTTP-фасад с TLS.
+# Сервисы подключаются фрагментами через `include:` — каждый сервис владеет
+# своим образом и воркерами (см. services/*/compose.prod.yml).
+#
+# Запуск (на VPS, из корня клона репозитория):
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/.env up -d
+# Обычно вызывается через deploy.sh, а не вручную.
+#
+# Отличия от dev-платформы (infra/docker-compose.yml):
+#   - нет bind-mount исходников и dev-серверов;
+#   - нет Adminer/Mailpit/Xdebug;
+#   - порты БД/Redis/Kafka наружу НЕ публикуются;
+#   - единственный публичный вход — Caddy (80/443) с авто-HTTPS.
+# ============================================================
+
+include:
+  - ../services/core/compose.prod.yml
+  - ../frontend/portfolio/compose.prod.yml
+  - ../frontend/admin/compose.prod.yml
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Публичный HTTP-фасад: терминирует TLS (Let's Encrypt) и маршрутизирует
+  # по доменам на core / admin / portfolio.
+  caddy:
+    image: caddy:2-alpine
+    container_name: foundation-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: "${ACME_EMAIL:?set ACME_EMAIL in infra/.env}"
+      API_DOMAIN: "${API_DOMAIN:?set API_DOMAIN in infra/.env}"
+      ADMIN_DOMAIN: "${ADMIN_DOMAIN:?set ADMIN_DOMAIN in infra/.env}"
+      PORTFOLIO_DOMAIN: "${PORTFOLIO_DOMAIN:?set PORTFOLIO_DOMAIN in infra/.env}"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Сертификаты и внутреннее состояние Caddy переживают перезапуск
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      core:
+        condition: service_healthy
+      admin:
+        condition: service_started
+      portfolio:
+        condition: service_started
+    networks:
+      - foundation
+    restart: unless-stopped
+    logging: *logging
+
+  pg:
+    image: postgres:18-alpine
+    container_name: foundation-pg
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-api}"
+      POSTGRES_USER: "${POSTGRES_USER:-api}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}"
+    volumes:
+      # PostgreSQL 18+: том монтируется в /var/lib/postgresql (не .../data)
+      - pgdata:/var/lib/postgresql
+      - ./postgres/init-db.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - foundation
+    restart: unless-stopped
+    logging: *logging
+    # Порт наружу не публикуется: БД доступна только из docker-сети.
+
+  redis:
+    image: redis:8-alpine
+    container_name: foundation-redis
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    volumes:
+      - redisdata:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - foundation
+    restart: unless-stopped
+    logging: *logging
+    # Порт наружу не публикуется.
+
+  # Kafka — брокер событий (KRaft, один узел broker+controller).
+  # Слушает только внутренний listener kafka:9092; EXTERNAL-порт (9094)
+  # в проде не нужен и не публикуется.
+  kafka:
+    image: confluentinc/cp-kafka:8.1.0
+    container_name: foundation-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      CLUSTER_ID: HeE59rmlFEq2hVdaMwskUQ
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9092'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - foundation
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+    name: foundation-pgdata
+  redisdata:
+    name: foundation-redisdata
+  kafkadata:
+    name: foundation-kafkadata
+  caddydata:
+    name: foundation-caddydata
+  caddyconfig:
+    name: foundation-caddyconfig
+
+networks:
+  foundation:
+    name: foundation

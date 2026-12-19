@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1
+
+# ============================================================
+# Prod-образ фронтенда portfolio.
+#
+# Стадия build собирает статику Vite, стадия runtime раздаёт её через nginx.
+# Базовый URL API вшивается на сборке через build-arg VITE_API_URL.
+#
+# Сборка (контекст — каталог фронтенда):
+#   docker build -f frontend/portfolio/Dockerfile.prod \
+#     --build-arg VITE_API_URL=https://api.example.com/api/v1 frontend/portfolio
+# ============================================================
+
+ARG NODE_VERSION=22
+
+# ---- Стадия 1: сборка статики ----
+FROM node:${NODE_VERSION}-alpine AS build
+WORKDIR /app
+
+# Зависимости отдельным слоем: кэш сбрасывается только при изменении lock
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY . .
+
+# Базовый URL API
+ARG VITE_API_URL
+ENV VITE_API_URL=${VITE_API_URL}
+
+RUN npm run build
+
+# ---- Стадия 2: раздача статики ----
+FROM nginx:1.29-alpine AS runtime
+
+COPY docker/nginx.prod.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+
+EXPOSE 80

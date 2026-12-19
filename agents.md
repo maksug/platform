@@ -148,12 +148,14 @@ git rm -r --cached services/core
 - [x] Git-репозиторий в корне: ветка `main`, коммиты `b784454`, `fb974dc`.
 - [x] `.gitignore` в корне и в сервисе: `.env`, `.env.testing`, `vendor`, `node_modules` не попадают в индекс.
 - [x] Правила для агентов разнесены по уровням: корень, `services/core/agents.md`, `frontend/agents.md`.
+- [x] Прод-деплой: prod-образы (`services/core/Dockerfile.prod`, `frontend/*/Dockerfile.prod`), `infra/docker-compose.prod.yml`, Caddy с авто-TLS, CI/CD `.github/workflows/deploy.yml` (GHCR + SSH). Инструкция — `DEPLOY.md`.
 
 ## ⏳ Следующие шаги
 1. Зафиксировать изменения прав/меню в git (по явному запросу).
 2. CODEOWNERS и защита `main`; remote и первый push.
 3. Вынос каталогов в отдельные репозитории через `git subtree split` с правкой относительных путей в `infra/`.
 4. AsyncAPI для событий, когда появятся очереди и брокер.
+5. Настроить секреты/переменные деплоя (VPS, домены, `VITE_API_URL`) и прогнать первый прод-деплой по `DEPLOY.md`.
 
 ## 📝 Примечания для агентов
 - Не использовать `make` — среда Windows, все обёртки в `dev.ps1`.

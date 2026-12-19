@@ -1,0 +1,97 @@
+# syntax=docker/dockerfile:1
+
+# ============================================================
+# Prod-образ сервиса core (Laravel API).
+#
+# Отличия от dev (Dockerfile):
+#   - код и vendor запекаются в образ (нет bind-mount исходников);
+#   - нет Xdebug;
+#   - nginx и php-fpm в одном контейнере (порт 80) — внешним фасадом
+#     с TLS служит Caddy, поэтому отдельный nginx-контейнер не нужен;
+#   - php-fpm слушает 127.0.0.1:9000 и наружу не публикуется.
+#
+# Сборка (контекст — каталог сервиса):
+#   docker build -f services/core/Dockerfile.prod services/core
+# ============================================================
+
+ARG PHP_VERSION=8.5
+
+# ---- Стадия 1: зависимости Composer без dev-пакетов ----
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY composer.json composer.lock ./
+# --no-scripts: в этой стадии ещё нет artisan (код сервиса копируется позже),
+# поэтому post-autoload-dump/package:discover здесь не выполнить. Манифест
+# пакетов собирается в рантайм-стадии командой `php artisan package:discover`.
+RUN composer install \
+        --no-dev \
+        --no-interaction \
+        --no-progress \
+        --no-scripts \
+        --prefer-dist \
+        --optimize-autoloader \
+    && rm -rf /root/.composer/cache
+
+# ---- Стадия 2: рантайм ----
+FROM php:${PHP_VERSION}-fpm-alpine AS app
+
+LABEL maintainer="dev"
+
+# Runtime-библиотеки: расширения PHP + nginx + tini
+RUN apk add --no-cache \
+        bash curl \
+        icu-libs libpq libzip oniguruma librdkafka \
+        nginx tini
+
+# Build-time зависимости (удаляются после компиляции расширений)
+RUN apk add --no-cache --virtual .build-deps \
+        icu-dev postgresql-dev libzip-dev oniguruma-dev librdkafka-dev \
+        autoconf g++ make linux-headers
+
+# Расширения ставим раздельно: параллельная сборка в одном вызове даёт гонку.
+RUN docker-php-ext-install pdo_pgsql \
+    && docker-php-ext-install bcmath exif pcntl zip \
+    && docker-php-ext-install -j"$(nproc)" intl
+
+RUN pecl install redis \
+    && docker-php-ext-enable redis
+
+# Kafka-клиент отдельным слоем: сбой сборки rdkafka не ломает слой redis.
+RUN pecl install rdkafka \
+    && docker-php-ext-enable rdkafka
+
+RUN apk del --no-network .build-deps \
+    && rm -rf /tmp/pear /usr/src/php
+
+WORKDIR /var/www/core
+
+# Конфиги PHP / php-fpm / nginx
+COPY docker/php.prod.ini       /usr/local/etc/php/conf.d/99-app.ini
+COPY docker/fpm-pool.prod.conf /usr/local/etc/php-fpm.d/zz-app.conf
+COPY docker/nginx.prod.conf    /etc/nginx/http.d/default.conf
+
+# Зависимости из стадии vendor + исходный код сервиса
+COPY --from=vendor /app/vendor ./vendor
+COPY . .
+
+# Записываемые каталоги Laravel (владелец — www-data, от которого работает fpm)
+# + манифест пакетов: выполняется на этапе сборки, без .env и БД.
+RUN mkdir -p \
+        storage/app/public \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        bootstrap/cache \
+    && php artisan package:discover --ansi \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R ug+rwX storage bootstrap/cache
+
+COPY docker/entrypoint.prod.sh /usr/local/bin/entrypoint.sh
+COPY docker/start-web.sh       /usr/local/bin/start-web.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/start-web.sh
+
+EXPOSE 80
+
+ENTRYPOINT ["tini", "--", "/usr/local/bin/entrypoint.sh"]
+CMD ["/usr/local/bin/start-web.sh"]

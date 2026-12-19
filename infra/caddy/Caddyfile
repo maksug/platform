@@ -1,0 +1,32 @@
+# ============================================================
+# Caddy — публичный фасад prod-платформы.
+# Терминирует TLS (сертификаты Let's Encrypt выпускаются автоматически)
+# и маршрутизирует по доменам на внутренние сервисы docker-сети.
+#
+# Домены и e-mail задаются переменными окружения (см. infra/.env):
+#   ACME_EMAIL, API_DOMAIN, ADMIN_DOMAIN, PORTFOLIO_DOMAIN
+# ============================================================
+
+{
+	email {$ACME_EMAIL}
+	# Для отладки выпуска сертификатов можно переключиться на staging-ЦС:
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+}
+
+# Laravel API (nginx + php-fpm внутри образа core)
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy core:80
+}
+
+# Админка (статическая SPA)
+{$ADMIN_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy admin:80
+}
+
+# Публичный фронтенд (статическая SPA)
+{$PORTFOLIO_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy portfolio:80
+}

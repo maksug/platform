@@ -1,0 +1,30 @@
+# ============================================================
+# Фронтенд portfolio — PROD.
+# Фрагмент подключается в infra/docker-compose.prod.yml через `include:`.
+# Образ собирается в CI (VITE_API_URL передаётся build-arg) и публикуется
+# в GHCR. nginx внутри образа раздаёт собранную статику на порту 80.
+# ============================================================
+
+x-portfolio: &portfolio
+  image: "${PORTFOLIO_IMAGE:-ghcr.io/example/foundation-portfolio}:${IMAGE_TAG:-latest}"
+  networks:
+    - foundation
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  portfolio:
+    <<: *portfolio
+    container_name: foundation-portfolio
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
